@@ -173,3 +173,26 @@ turn a stuck lock into a `503`, which the sender retries.
   parameters, whitelisted fields) but can't use indexes; fine for tens of rockets.
 - **`pending` is stored as JSONB** on the rocket row, in the same format the messages arrive in.
 - **Speed never goes negative**: a decrease larger than the current speed floors at 0.
+
+## Future improvements
+
+### Observability
+
+The service currently only logs. The next step would be to add metrics and tracing, so we can see how it behaves
+under load and base improvements on data rather than guesses. The most useful measurements:
+
+- **Average processing time**: how long it takes to record a message, from decoding it to committing the
+  transaction, split by outcome (`applied`, `buffered`, `duplicate`, `ignored`).
+- **Response time**: request latency per endpoint, as percentiles (p50, p95, p99) and not just the average,
+  because slow outliers are what senders notice.
+- **Failure rate**: the share of `4xx` and `5xx` responses per endpoint, and in particular `503`s caused by database
+  errors or lock timeouts.
+- **Supporting signals**: time spent waiting on the rocket row lock, the number of buffered (`pending`) messages per
+  rocket, and database connection pool usage.
+
+With these in place we can tell, for example, whether rising response times come from lock contention on busy
+rockets, a saturated connection pool or slow queries. That shows whether the next step should be tuning the pool,
+adding an inbox with background workers, or changing the schema.
+
+A practical setup would be [OpenTelemetry](https://opentelemetry.io/) instrumentation (gin and pgx both have
+integrations) exporting to Prometheus and Grafana, with alerts on the failure rate and p95 latency.
