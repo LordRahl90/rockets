@@ -10,9 +10,25 @@ ignores duplicates, and stores the result in Postgres.
 
 Requirements: Docker (with Compose) and Go 1.27+ (only for running locally / tests). `golangci-lint` v2 is needed for `make lint`.
 
+### The test program
+
+The `rockets` test program comes with the challenge ZIP and is not committed (`data/` is git-ignored).
+`make load` runs its **Linux amd64** build inside a container, so put it here:
+
+```
+data/
+└── linux_amd64/
+    └── rockets      # chmod +x data/linux_amd64/rockets
+```
+
+The Linux build is used even on macOS, because Docker runs Linux containers (Apple Silicon runs it under emulation).
+Everything else works without it; only `make load` needs it.
+
+### Run it
+
 ```bash
 make up                      # Postgres + API on http://localhost:8088 (migrations run on startup)
-make load                    # run the rockets test program against the API (needs data/linux_amd64/rockets)
+make load                    # run the rockets test program against the API
 curl localhost:8088/rockets  # see the rockets
 make down-v                  # stop and remove the database volume
 ```
