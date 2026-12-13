@@ -41,12 +41,29 @@ type config struct {
 
 func main() {
 	envErr := godotenv.Load()
-	logging.Setup(serviceName)
+	shutdownTelemetry, telemetryErr := telemetry.Setup(context.Background(), serviceName)
+
+	var sinks []slog.Handler
+	if telemetryErr == nil && telemetry.Enabled() {
+		sinks = append(sinks, telemetry.LogHandler(serviceName))
+	}
+	logging.Setup(serviceName, sinks...)
+
 	if envErr != nil && !errors.Is(envErr, fs.ErrNotExist) {
 		slog.Error("api failed to start", "error", envErr)
 		os.Exit(1)
 	}
-	if err := run(); err != nil {
+	if telemetryErr != nil {
+		slog.Error("api failed to start", "error", fmt.Errorf("set up telemetry: %w", telemetryErr))
+		os.Exit(1)
+	}
+	if len(sinks) > 0 {
+		slog.Info("telemetry enabled", "endpoint", os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"))
+	}
+
+	err := run()
+	flushTelemetry(shutdownTelemetry)
+	if err != nil {
 		slog.Error("api stopped", "error", err)
 		os.Exit(1)
 	}
@@ -60,16 +77,6 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-
-	shutdownTelemetry, err := telemetry.Setup(ctx, serviceName)
-	if err != nil {
-		return fmt.Errorf("set up telemetry: %w", err)
-	}
-	defer flushTelemetry(shutdownTelemetry)
-	if telemetry.Enabled() {
-		logging.Setup(serviceName, telemetry.LogHandler(serviceName))
-		slog.InfoContext(ctx, "telemetry enabled", "endpoint", os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"))
-	}
 
 	pool, err := pgxpool.New(ctx, cfg.databaseURL)
 	if err != nil {

@@ -32,7 +32,7 @@ func NewReceiver(next receiver) (*Receiver, error) {
 	duration, err := meter.Float64Histogram("rockets.message.processing.duration",
 		metric.WithUnit("s"),
 		metric.WithDescription("Time to record a rocket message, from receiving the decoded event to committing it."),
-		metric.WithExplicitBucketBoundaries(0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5),
+		metric.WithExplicitBucketBoundaries(latencyBuckets...),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("processing duration histogram: %w", err)
