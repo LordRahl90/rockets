@@ -1,5 +1,6 @@
+-include .env
 POSTGRES_PORT ?= 5432
-export POSTGRES_PORT
+export POSTGRES_PORT DATABASE_URL
 DATABASE_URL ?= postgres://rockets:rockets@localhost:$(POSTGRES_PORT)/rockets?sslmode=disable
 ARGS ?=
 

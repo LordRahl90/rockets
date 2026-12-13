@@ -35,8 +35,8 @@ make down-v                  # stop and remove the database volume
 
 Swagger UI: <http://localhost:8088/swagger/index.html>
 
-If port 5432 is already taken on your machine, publish Postgres elsewhere: `POSTGRES_PORT=5433 make up`
-(the Makefile's `DATABASE_URL` follows the same variable).
+If port 5432 is already taken on your machine, set `POSTGRES_PORT` (and the port in `DATABASE_URL`) in `.env`,
+or run `POSTGRES_PORT=5433 make up`.
 
 To run the API outside Docker against the compose database: `make run`.
 
@@ -66,6 +66,18 @@ Example rocket:
 
 ## Configuration
 
+Configuration comes from environment variables. For local development, copy the template and adjust it:
+
+```bash
+cp .env.example .env
+```
+
+`.env` is git-ignored and optional. On startup, `cmd/api` and `cmd/migrate` load it with
+[godotenv](https://github.com/joho/godotenv), and variables already set in the environment take precedence.
+The Makefile and Docker Compose read the same file, so `POSTGRES_PORT` and `DATABASE_URL` stay consistent across
+`make run`, `make migrate-*` and `make up`. Inside Compose, the API container gets its own `DATABASE_URL` pointing at
+the `postgres` service; `.env` is not copied into the image.
+
 | Variable | Default | Used by |
 |---|---|---|
 | `DATABASE_URL` | `postgres://rockets:rockets@localhost:5432/rockets?sslmode=disable` | api, migrate |
@@ -73,6 +85,7 @@ Example rocket:
 | `MIGRATE_ON_START` | `true` | api |
 | `LOG_FORMAT` | `json` (`text` also supported) | api, migrate |
 | `LOG_LEVEL` | `info` (`debug`, `warn`, `error`) | api, migrate |
+| `POSTGRES_PORT` | `5432` | Compose (published port), Makefile |
 
 ## Make targets
 

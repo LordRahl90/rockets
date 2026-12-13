@@ -16,6 +16,7 @@ import (
 	"rockets/internal/adapter/persistence"
 	"rockets/internal/adapter/persistence/migrations"
 	"rockets/internal/app"
+	"rockets/internal/env"
 	"rockets/internal/logging"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -35,7 +36,12 @@ type config struct {
 }
 
 func main() {
+	envErr := env.Load()
 	logging.Setup("rockets-api")
+	if envErr != nil {
+		slog.Error("api failed to start", "error", envErr)
+		os.Exit(1)
+	}
 	if err := run(); err != nil {
 		slog.Error("api stopped", "error", err)
 		os.Exit(1)

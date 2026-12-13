@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"rockets/internal/adapter/persistence/migrations"
+	"rockets/internal/env"
 	"rockets/internal/logging"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -25,7 +26,12 @@ const (
 var errUsage = errors.New(usage)
 
 func main() {
+	envErr := env.Load()
 	logging.Setup("rockets-migrate")
+	if envErr != nil {
+		slog.Error("migrate failed to start", "error", envErr)
+		os.Exit(1)
+	}
 	if err := run(os.Args[1:]); err != nil {
 		slog.Error("migrate failed", "error", err)
 		os.Exit(1)
