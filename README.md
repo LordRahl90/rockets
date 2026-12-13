@@ -27,6 +27,7 @@ Everything else works without it; only `make load` needs it.
 ### Run it
 
 ```bash
+make env                     # create .env from .env.example (optional; never overwrites an existing .env)
 make up                      # Postgres + API on http://localhost:8088 (migrations run on startup)
 make load                    # run the rockets test program against the API
 curl localhost:8088/rockets  # see the rockets
@@ -66,13 +67,15 @@ Example rocket:
 
 ## Configuration
 
-Configuration comes from environment variables. For local development, copy the template and adjust it:
+Configuration comes from environment variables. For local development, create a `.env` from the template and adjust
+it:
 
 ```bash
-cp .env.example .env
+make env    # same as: cp .env.example .env (skipped if .env already exists)
 ```
 
-`.env` is git-ignored and optional. On startup, `cmd/api` and `cmd/migrate` load it with
+`.env` is git-ignored and **optional**: every variable has a default (see the table below), so the service, the tests
+and CI all run without it. Create it when you need to change something, for example the Postgres port. On startup, `cmd/api` and `cmd/migrate` load it with
 [godotenv](https://github.com/joho/godotenv), and variables already set in the environment take precedence.
 The Makefile and Docker Compose read the same file, so `POSTGRES_PORT` and `DATABASE_URL` stay consistent across
 `make run`, `make migrate-*` and `make up`. Inside Compose, the API container gets its own `DATABASE_URL` pointing at
@@ -91,6 +94,7 @@ the `postgres` service; `.env` is not copied into the image.
 
 | Target | What it does |
 |---|---|
+| `env` | Create `.env` from `.env.example` if it doesn't exist |
 | `up` / `down` / `down-v` / `logs` | Manage the compose stack |
 | `run` | Postgres in compose, API with `go run` |
 | `load` | Run the rockets test program; pass flags with `ARGS="--max-messages=1000"` |

@@ -6,13 +6,16 @@ ARGS ?=
 
 GENERATED_DIRS := internal/adapter/persistence/sqlcdb internal/adapter/httpapi/docs
 
-TARGETS := help up down down-v logs run load build docker-build test test-race test-shuffle generate docs check-generate migrate-up migrate-down migrate-status vet lint fmt clean
+TARGETS := help env up down down-v logs run load build docker-build test test-race test-shuffle generate docs check-generate migrate-up migrate-down migrate-status vet lint fmt clean
 
 .PHONY: $(TARGETS)
 
 help:
 	@echo "Targets:"
 	@for t in $(TARGETS); do echo "  make $$t"; done
+
+env:
+	@if [ -f .env ]; then echo ".env already exists, leaving it unchanged"; else cp .env.example .env && echo "created .env from .env.example"; fi
 
 up:
 	docker compose up -d --build
