@@ -170,6 +170,33 @@ lock it with `SELECT … FOR UPDATE`, restore the aggregate, record the event, s
 serialise on the row lock; different rockets proceed in parallel. A `lock_timeout` of 5s and a 10s request deadline
 turn a stuck lock into a `503`, which the sender retries.
 
+**Request flow for `POST /messages`.** Everything between `BEGIN` and `COMMIT` is one transaction:
+
+```
+httpapi      decode JSON → rocket.Event (codec), call Receive
+   │
+app          Ingester.Receive → store.Update(channel, fn)
+   │
+persistence  BEGIN
+             ensure the rocket row exists
+             SELECT … FOR UPDATE            lock the row, load the rocket with its pending messages
+             Restore the aggregate
+   │
+domain       fn: rocket.Record(event)
+               duplicate (≤ lastApplied or already pending)? → no change
+               otherwise add it to pending, then apply lastApplied+1, +2, …
+               while they are present, in order, through the state machine
+   │
+persistence  save the rocket (state, lastApplied, remaining pending)
+             COMMIT                         lock released
+   │
+httpapi      200 {"outcome": "applied" | "buffered" | "duplicate"}
+```
+
+The new message is never inserted on its own: it joins the rocket's `pending` buffer in memory and the whole row is
+saved once. The domain decides what to apply; `app` only wraps it in `store.Update` and logs ignored events. If
+message 2 is missing, messages 3, 4 and 5 each return `buffered`; when 2 arrives, its request applies 2–5 in order
+and commits once.
 ## Observability
 
 `make up` also starts [`grafana/otel-lgtm`](https://github.com/grafana/docker-otel-lgtm): an OpenTelemetry
