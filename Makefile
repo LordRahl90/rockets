@@ -30,7 +30,7 @@ logs:
 	docker compose logs -f api
 
 run:
-	docker compose up -d --wait postgres
+	docker compose up -d --wait postgres otel-lgtm
 	DATABASE_URL='$(DATABASE_URL)' LOG_FORMAT=text go run ./cmd/api
 
 load:

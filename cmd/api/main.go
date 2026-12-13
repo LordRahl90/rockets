@@ -18,6 +18,7 @@ import (
 	"rockets/internal/adapter/persistence/migrations"
 	"rockets/internal/app"
 	"rockets/internal/logging"
+	"rockets/internal/telemetry"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -28,6 +29,8 @@ const (
 	defaultDatabaseURL = "postgres://rockets:rockets@localhost:5432/rockets?sslmode=disable"
 	defaultPort        = "8088"
 	shutdownTimeout    = 15 * time.Second
+	flushTimeout       = 5 * time.Second
+	serviceName        = "rockets-api"
 )
 
 type config struct {
@@ -38,7 +41,7 @@ type config struct {
 
 func main() {
 	envErr := godotenv.Load()
-	logging.Setup("rockets-api")
+	logging.Setup(serviceName)
 	if envErr != nil && !errors.Is(envErr, fs.ErrNotExist) {
 		slog.Error("api failed to start", "error", envErr)
 		os.Exit(1)
@@ -58,6 +61,16 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	shutdownTelemetry, err := telemetry.Setup(ctx, serviceName)
+	if err != nil {
+		return fmt.Errorf("set up telemetry: %w", err)
+	}
+	defer flushTelemetry(shutdownTelemetry)
+	if telemetry.Enabled() {
+		logging.Setup(serviceName, telemetry.LogHandler(serviceName))
+		slog.InfoContext(ctx, "telemetry enabled", "endpoint", os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"))
+	}
+
 	pool, err := pgxpool.New(ctx, cfg.databaseURL)
 	if err != nil {
 		return fmt.Errorf("create database pool: %w", err)
@@ -74,9 +87,13 @@ func run() error {
 	}
 
 	store := persistence.NewStore(pool)
+	receiver, err := telemetry.NewReceiver(app.NewIngester(store))
+	if err != nil {
+		return fmt.Errorf("instrument ingester: %w", err)
+	}
 	server := &http.Server{
 		Addr:              ":" + cfg.port,
-		Handler:           httpapi.NewRouter(app.NewIngester(store), app.NewQueries(store)),
+		Handler:           httpapi.NewRouter(receiver, app.NewQueries(store)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -102,6 +119,14 @@ func run() error {
 		return fmt.Errorf("shutdown http: %w", err)
 	}
 	return nil
+}
+
+func flushTelemetry(shutdown telemetry.Shutdown) {
+	ctx, cancel := context.WithTimeout(context.Background(), flushTimeout)
+	defer cancel()
+	if err := shutdown(ctx); err != nil {
+		slog.Error("flush telemetry", "error", err)
+	}
 }
 
 func migrate(ctx context.Context, pool *pgxpool.Pool) error {

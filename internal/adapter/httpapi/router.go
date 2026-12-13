@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	_ "rockets/internal/adapter/httpapi/docs"
@@ -13,9 +14,14 @@ import (
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 )
 
-const requestTimeout = 10 * time.Second
+const (
+	requestTimeout = 10 * time.Second
+	serviceName    = "rockets-api"
+	docsPrefix     = "/swagger/"
+)
 
 type receiver interface {
 	Receive(ctx context.Context, e rocket.Event) (rocket.Outcome, error)
@@ -40,7 +46,12 @@ func NewRouter(r receiver, q rocketQueries) *gin.Engine {
 	h := handlers{receiver: r, queries: q}
 
 	router := gin.New()
-	router.Use(gin.Recovery(), logRequests(), timeoutRequests(requestTimeout))
+	router.Use(
+		gin.Recovery(),
+		otelgin.Middleware(serviceName, otelgin.WithGinFilter(notDocs)),
+		logRequests(),
+		timeoutRequests(requestTimeout),
+	)
 
 	router.POST("/messages", h.receiveMessage)
 	router.GET("/rockets", h.listRockets)
@@ -79,4 +90,8 @@ func timeoutRequests(timeout time.Duration) gin.HandlerFunc {
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 	}
+}
+
+func notDocs(c *gin.Context) bool {
+	return !strings.HasPrefix(c.Request.URL.Path, docsPrefix)
 }

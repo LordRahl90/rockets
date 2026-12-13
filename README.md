@@ -28,13 +28,14 @@ Everything else works without it; only `make load` needs it.
 
 ```bash
 make env                     # create .env from .env.example (optional; never overwrites an existing .env)
-make up                      # Postgres + API on http://localhost:8088 (migrations run on startup)
+make up                      # Postgres + API on :8088 + Grafana/LGTM on :3000 (migrations run on startup)
 make load                    # run the rockets test program against the API
 curl localhost:8088/rockets  # see the rockets
 make down-v                  # stop and remove the database volume
 ```
 
 Swagger UI: <http://localhost:8088/swagger/index.html>
+Grafana: <http://localhost:3000/d/rockets-overview> (no login needed; see [Observability](#observability))
 
 If port 5432 is already taken on your machine, set `POSTGRES_PORT` (and the port in `DATABASE_URL`) in `.env`,
 or run `POSTGRES_PORT=5433 make up`.
@@ -89,6 +90,10 @@ the `postgres` service; `.env` is not copied into the image.
 | `LOG_FORMAT` | `json` (`text` also supported) | api, migrate |
 | `LOG_LEVEL` | `info` (`debug`, `warn`, `error`) | api, migrate |
 | `POSTGRES_PORT` | `5432` | Compose (published port), Makefile |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | empty (telemetry off) | api; Compose sets `http://otel-lgtm:4317` |
+| `OTEL_SDK_DISABLED` | `false` | api; `true` turns telemetry off even with an endpoint |
+| `OTEL_RESOURCE_ATTRIBUTES` | empty | api; extra resource attributes, e.g. `deployment.environment.name=local` |
+| `GRAFANA_PORT` / `OTLP_GRPC_PORT` / `OTLP_HTTP_PORT` | `3000` / `4317` / `4318` | Compose (published ports of `otel-lgtm`) |
 
 ## Make targets
 
@@ -132,6 +137,9 @@ internal/app                  use cases: Ingester (write), Queries (read)
 internal/adapter/codec        message JSON <-> domain events (anti-corruption layer)
 internal/adapter/httpapi      gin handlers, DTOs, Swagger docs
 internal/adapter/persistence  Postgres store (pgx + sqlc), goose migrations
+internal/telemetry            OpenTelemetry setup and the instrumented receiver
+internal/logging              slog setup (stdout, plus OpenTelemetry when enabled)
+deploy/grafana                Grafana dashboard and its provisioning config
 ```
 
 **Ports are consumer-defined interfaces.** There is no shared `ports` package: each consumer declares the small
@@ -162,6 +170,35 @@ lock it with `SELECT … FOR UPDATE`, restore the aggregate, record the event, s
 serialise on the row lock; different rockets proceed in parallel. A `lock_timeout` of 5s and a 10s request deadline
 turn a stuck lock into a `503`, which the sender retries.
 
+## Observability
+
+`make up` also starts [`grafana/otel-lgtm`](https://github.com/grafana/docker-otel-lgtm): an OpenTelemetry
+Collector with Grafana, Prometheus (metrics), Tempo (traces) and Loki (logs) in one container. The API sends all
+three signals to it over OTLP/gRPC.
+
+- **Dashboard**: <http://localhost:3000/d/rockets-overview> ("Rockets service", provisioned from
+  `deploy/grafana/dashboards`). It shows message throughput and **processing time** by outcome, HTTP **response time**
+  (p50/p95/p99) and **failure rate** per route, requests by status, and recent warnings and errors.
+- **Traces**: every request gets a span from [otelgin](https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin),
+  with a `rockets.receive` child span carrying the channel, message number, type and outcome. Explore → Tempo.
+- **Logs**: `slog` writes to stdout and, through a `slog.NewMultiHandler`, to OpenTelemetry, so logs land in Loki
+  with the trace ID attached. `LOG_LEVEL` applies to both.
+
+| Metric | Type | Labels |
+|---|---|---|
+| `rockets.message.processing.duration` (s) | histogram | `rockets.message.type`, `rockets.outcome` |
+| `rockets.messages` | counter | `rockets.message.type`, `rockets.outcome` |
+| `http.server.request.duration` (s) | histogram (otelgin) | `http.route`, `http.request.method`, `http.response.status_code` |
+
+`rockets.outcome` is `applied`, `buffered`, `duplicate`, `ignored` or `error`.
+
+Processing metrics come from `telemetry.Receiver`, a decorator around the ingester that satisfies the same
+`receiver` interface the HTTP adapter consumes. The domain and `app` packages contain no telemetry code.
+
+Telemetry is **off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set**, so tests and a bare `go run` export nothing. To
+send data from `make run` to the compose LGTM stack, set `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317` (or
+your `OTLP_GRPC_PORT`) in `.env`.
+
 ## Shortcuts and trade-offs
 
 - **Synchronous processing, no inbox.** At this load one transaction per request is cheap, and a `200` means the
@@ -176,23 +213,16 @@ turn a stuck lock into a `503`, which the sender retries.
 
 ## Future improvements
 
-### Observability
+### More observability
 
-The service currently only logs. The next step would be to add metrics and tracing, so we can see how it behaves
-under load and base improvements on data rather than guesses. The most useful measurements:
+Metrics, traces and logs are in place (see [Observability](#observability)). The next signals worth adding, to
+decide where to optimise:
 
-- **Average processing time**: how long it takes to record a message, from decoding it to committing the
-  transaction, split by outcome (`applied`, `buffered`, `duplicate`, `ignored`).
-- **Response time**: request latency per endpoint, as percentiles (p50, p95, p99) and not just the average,
-  because slow outliers are what senders notice.
-- **Failure rate**: the share of `4xx` and `5xx` responses per endpoint, and in particular `503`s caused by database
-  errors or lock timeouts.
-- **Supporting signals**: time spent waiting on the rocket row lock, the number of buffered (`pending`) messages per
-  rocket, and database connection pool usage.
+- **Database spans and pool metrics** with [otelpgx](https://github.com/exaring/otelpgx), to separate time spent
+  waiting on the rocket row lock from query time, and to see connection pool saturation.
+- **Buffered messages**: a gauge of `pending` messages per rocket, to spot gaps that never get filled.
+- **Alerts** on the 5xx failure rate and p95 response time, so regressions are noticed without watching dashboards.
 
-With these in place we can tell, for example, whether rising response times come from lock contention on busy
-rockets, a saturated connection pool or slow queries. That shows whether the next step should be tuning the pool,
-adding an inbox with background workers, or changing the schema.
-
-A practical setup would be [OpenTelemetry](https://opentelemetry.io/) instrumentation (gin and pgx both have
-integrations) exporting to Prometheus and Grafana, with alerts on the failure rate and p95 latency.
+With these we can tell whether rising response times come from lock contention on busy rockets, a saturated
+connection pool or slow queries, and so whether to tune the pool, add an inbox with background workers, or change
+the schema.
