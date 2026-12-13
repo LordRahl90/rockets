@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"rockets/internal/adapter/codec"
@@ -38,7 +39,9 @@ func (s *Store) Update(ctx context.Context, channel rocket.Channel, fn func(*roc
 		return fmt.Errorf("begin transaction for rocket %s: %w", channel, err)
 	}
 	defer func() {
-		_ = tx.Rollback(context.WithoutCancel(ctx))
+		if err := tx.Rollback(context.WithoutCancel(ctx)); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+			slog.ErrorContext(ctx, "rollback transaction", "channel", channel, "error", err)
+		}
 	}()
 
 	q := s.queries.WithTx(tx)

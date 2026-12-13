@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"os"
 	"testing"
 
@@ -23,8 +24,10 @@ var (
 func TestMain(m *testing.M) {
 	code, err := run(m)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		_, err := fmt.Fprintln(os.Stderr, err)
+		if err != nil {
+			log.Fatal(err)
+		}
 	}
 	os.Exit(code)
 }
