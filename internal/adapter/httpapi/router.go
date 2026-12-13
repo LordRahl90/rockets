@@ -67,7 +67,7 @@ func logRequests() gin.HandlerFunc {
 		c.Next()
 
 		status := c.Writer.Status()
-		level := slog.LevelDebug
+		level := slog.LevelInfo
 		switch {
 		case status >= http.StatusInternalServerError:
 			level = slog.LevelError
@@ -77,6 +77,7 @@ func logRequests() gin.HandlerFunc {
 		slog.Log(c.Request.Context(), level, "http request",
 			"method", c.Request.Method,
 			"path", c.Request.URL.Path,
+			"route", c.FullPath(),
 			"status", status,
 			"latency", time.Since(start),
 		)
