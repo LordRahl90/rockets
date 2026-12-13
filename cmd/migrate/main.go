@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -12,10 +13,10 @@ import (
 	"syscall"
 
 	"rockets/internal/adapter/persistence/migrations"
-	"rockets/internal/env"
 	"rockets/internal/logging"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/joho/godotenv"
 )
 
 const (
@@ -26,7 +27,7 @@ const (
 var errUsage = errors.New(usage)
 
 func main() {
-	envErr := env.Load()
+	envErr := loadDotEnv()
 	logging.Setup("rockets-migrate")
 	if envErr != nil {
 		slog.Error("migrate failed to start", "error", envErr)
@@ -105,6 +106,13 @@ func status(ctx context.Context, db *sql.DB) error {
 			"state", string(s.State),
 			"appliedAt", s.AppliedAt,
 		)
+	}
+	return nil
+}
+
+func loadDotEnv() error {
+	if err := godotenv.Load(); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("load .env: %w", err)
 	}
 	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -16,11 +17,11 @@ import (
 	"rockets/internal/adapter/persistence"
 	"rockets/internal/adapter/persistence/migrations"
 	"rockets/internal/app"
-	"rockets/internal/env"
 	"rockets/internal/logging"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/joho/godotenv"
 )
 
 const (
@@ -36,7 +37,7 @@ type config struct {
 }
 
 func main() {
-	envErr := env.Load()
+	envErr := loadDotEnv()
 	logging.Setup("rockets-api")
 	if envErr != nil {
 		slog.Error("api failed to start", "error", envErr)
@@ -134,4 +135,11 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func loadDotEnv() error {
+	if err := godotenv.Load(); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("load .env: %w", err)
+	}
+	return nil
 }
