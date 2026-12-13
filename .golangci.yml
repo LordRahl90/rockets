@@ -1,0 +1,61 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - gocritic
+    - misspell
+    - revive
+  settings:
+    revive:
+      enable-all-rules: false
+      rules:
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: dot-imports
+        - name: empty-block
+        - name: error-naming
+        - name: error-return
+        - name: error-strings
+        - name: errorf
+        - name: increment-decrement
+        - name: indent-error-flow
+        - name: range
+        - name: receiver-naming
+        - name: redefines-builtin-id
+        - name: superfluous-else
+        - name: time-naming
+        - name: unexported-return
+        - name: unreachable-code
+        - name: unused-parameter
+        - name: var-declaration
+        - name: var-naming
+  exclusions:
+    generated: lax
+    paths:
+      - internal/adapter/persistence/sqlcdb
+      - internal/adapter/httpapi/docs
+    rules:
+      - path: internal/adapter/httpapi/dto\.go
+        linters:
+          - unused
+        text: "messageRequest|messageMetadata"
+
+formatters:
+  enable:
+    - gofmt
+    - gci
+  settings:
+    gci:
+      sections:
+        - standard
+        - localmodule
+        - default
+      custom-order: true
+  exclusions:
+    generated: lax
+    paths:
+      - internal/adapter/persistence/sqlcdb
+      - internal/adapter/httpapi/docs

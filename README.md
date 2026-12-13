@@ -1,0 +1,142 @@
+# Rockets 🚀
+
+A service that consumes rocket telemetry messages and serves the current state of every rocket over a REST API.
+Built for Lunar's backend engineer challenge (the original brief is in [`cmd/README.md`](cmd/README.md)).
+
+Messages arrive **out of order** and **at least once**. The service applies them in `messageNumber` order per rocket,
+ignores duplicates, and stores the result in Postgres.
+
+## Quick start
+
+Requirements: Docker (with Compose) and Go 1.27+ (only for running locally / tests). `golangci-lint` v2 is needed for `make lint`.
+
+```bash
+make up                      # Postgres + API on http://localhost:8088 (migrations run on startup)
+make load                    # run the rockets test program against the API (needs data/linux_amd64/rockets)
+curl localhost:8088/rockets  # see the rockets
+make down-v                  # stop and remove the database volume
+```
+
+Swagger UI: <http://localhost:8088/swagger/index.html>
+
+If port 5432 is already taken on your machine, publish Postgres elsewhere: `POSTGRES_PORT=5433 make up`
+(the Makefile's `DATABASE_URL` follows the same variable).
+
+To run the API outside Docker against the compose database: `make run`.
+
+## API
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/messages` | Receive a rocket message. `200 {"outcome": "applied" \| "buffered" \| "duplicate" \| "ignored"}`, `400` invalid message, `413` body over 1 MiB, `503` storage unavailable (the sender retries) |
+| `GET` | `/rockets?sort=<field>&order=<asc\|desc>` | All launched rockets. `sort`: `channel` (default), `type`, `speed`, `mission`, `status`, `launchedAt` |
+| `GET` | `/rockets/{channel}` | One rocket. `404` if unknown or not launched yet |
+| `GET` | `/swagger/index.html` | API docs |
+
+Example rocket:
+
+```json
+{
+  "channel": "467cbde6-01a1-5883-b6df-9bb52c2a468d",
+  "type": "Thor-Agena",
+  "speed": 5500,
+  "mission": "SKYLAB",
+  "status": "IN_FLIGHT",
+  "launchedAt": "2026-12-13T06:42:25.654021466Z",
+  "updatedAt": "2026-12-13T06:42:26.609052175Z",
+  "lastMessageNumber": 2
+}
+```
+
+## Configuration
+
+| Variable | Default | Used by |
+|---|---|---|
+| `DATABASE_URL` | `postgres://rockets:rockets@localhost:5432/rockets?sslmode=disable` | api, migrate |
+| `PORT` | `8088` | api |
+| `MIGRATE_ON_START` | `true` | api |
+| `LOG_FORMAT` | `json` (`text` also supported) | api, migrate |
+| `LOG_LEVEL` | `info` (`debug`, `warn`, `error`) | api, migrate |
+
+## Make targets
+
+| Target | What it does |
+|---|---|
+| `up` / `down` / `down-v` / `logs` | Manage the compose stack |
+| `run` | Postgres in compose, API with `go run` |
+| `load` | Run the rockets test program; pass flags with `ARGS="--max-messages=1000"` |
+| `build` / `docker-build` | Build `bin/api` and `bin/migrate`, or the image |
+| `test` / `test-race` / `test-shuffle` | All tests; with the race detector; shuffled and run twice |
+| `lint` / `fmt` / `vet` | golangci-lint (incl. import order), auto-format, `go vet` + `sqlc vet` |
+| `generate` / `docs` / `check-generate` | Regenerate sqlc code / Swagger docs; fail if generated code is stale |
+| `migrate-up` / `migrate-down` / `migrate-status` | Run migrations with the standalone `cmd/migrate` |
+
+Migrations also run automatically on API startup (`MIGRATE_ON_START`). In the container both binaries are present:
+`docker compose run --rm api /migrate status`.
+
+## Testing
+
+`make test` runs everything. The persistence tests start a real Postgres with
+[testcontainers](https://golang.testcontainers.org/), so **Docker must be running**.
+
+- **Domain**: the state machine (every state × event), out-of-order and shuffled delivery produce identical state,
+  duplicates, gap buffering, snapshot/restore.
+- **Codec**: the captured real payloads, round trips and 19 invalid-message cases.
+- **App / HTTP**: use cases and handlers against hand-written fakes.
+- **Persistence**: migrations up/down/up, 50 concurrent updates to one rocket, lock timeouts, rollback on error,
+  shuffled delivery across transactions, sorting.
+
+CI (GitHub Actions) runs `lint`, `test`, `test-shuffle` and `test-race` as separate jobs.
+
+## Design
+
+Hexagonal architecture with a DDD core. Dependencies point inward only: adapters → app → domain.
+
+```
+cmd/api, cmd/migrate          entry points: config, logging, wiring
+internal/domain/rocket        aggregate, value objects, events, state machine (no infrastructure)
+internal/app                  use cases: Ingester (write), Queries (read)
+internal/adapter/codec        message JSON <-> domain events (anti-corruption layer)
+internal/adapter/httpapi      gin handlers, DTOs, Swagger docs
+internal/adapter/persistence  Postgres store (pgx + sqlc), goose migrations
+```
+
+**Ports are consumer-defined interfaces.** There is no shared `ports` package: each consumer declares the small
+interface it needs (`app` declares `rocketStore` and `rocketReader`, `httpapi` declares `receiver` and
+`rocketQueries`), and adapters return concrete types. `main` is the only place that knows them all.
+
+**Rocket lifecycle.**
+
+```
+AWAITING_LAUNCH ──Launched──▶ IN_FLIGHT ──Exploded──▶ EXPLODED (terminal)
+                                │  ▲
+                                └──┘ SpeedIncreased / SpeedDecreased / MissionChanged
+```
+
+A rocket exists from its first message but stays hidden until launched. Any other transition is invalid.
+
+**Ordering and duplicates.** The `Rocket` aggregate keeps `lastApplied` and a `pending` buffer:
+
+- a message numbered `<= lastApplied`, or already pending, is a duplicate and changes nothing;
+- otherwise it is buffered, and every contiguous message from `lastApplied + 1` is applied in order.
+
+So ordering decides *when* an event reaches the state machine, and the state machine decides *whether* it is
+allowed. A disallowed event (e.g. a speed change after an explosion) is logged and skipped but still advances
+`lastApplied`, so one bad message can never block the rest of a rocket's stream.
+
+**Concurrency.** Each message is handled synchronously in one short transaction: create the rocket row if missing,
+lock it with `SELECT … FOR UPDATE`, restore the aggregate, record the event, save. Messages for the same rocket
+serialise on the row lock; different rockets proceed in parallel. A `lock_timeout` of 5s and a 10s request deadline
+turn a stuck lock into a `503`, which the sender retries.
+
+## Shortcuts and trade-offs
+
+- **Synchronous processing, no inbox.** At this load one transaction per request is cheap, and a `200` means the
+  change is already durable. If load grew, an inbox table plus workers could sit behind the same `receiver`
+  interface without touching the domain or HTTP code.
+- **A missing message blocks later ones.** Buffered messages wait until the gap is filled. The sender guarantees
+  at-least-once delivery, so it will arrive; a "skip the gap after a timeout" policy is a possible extension.
+- **Sorting uses `CASE` expressions** because sqlc has no dynamic `ORDER BY`. It is injection-safe (bound
+  parameters, whitelisted fields) but can't use indexes; fine for tens of rockets.
+- **`pending` is stored as JSONB** on the rocket row, in the same format the messages arrive in.
+- **Speed never goes negative**: a decrease larger than the current speed floors at 0.

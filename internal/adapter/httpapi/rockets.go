@@ -1,0 +1,77 @@
+package httpapi
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"rockets/internal/app"
+	"rockets/internal/domain/rocket"
+
+	"github.com/gin-gonic/gin"
+)
+
+// @Summary	List launched rockets
+// @Tags		rockets
+// @Produce	json
+// @Param		sort	query		string	false	"Sort field"	Enums(channel,type,speed,mission,status,launchedAt)	default(channel)
+// @Param		order	query		string	false	"Sort order"	Enums(asc,desc)										default(asc)
+// @Success	200		{array}		rocketResponse
+// @Failure	400		{object}	errorResponse
+// @Failure	503		{object}	errorResponse
+// @Router		/rockets [get]
+func (h handlers) listRockets(c *gin.Context) {
+	sort, err := app.ParseSortField(c.Query("sort"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, errorResponse{Error: err.Error()})
+		return
+	}
+	order, err := app.ParseSortOrder(c.Query("order"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, errorResponse{Error: err.Error()})
+		return
+	}
+
+	snapshots, err := h.queries.List(c.Request.Context(), app.ListOptions{Sort: sort, Order: order})
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "list rockets failed", "error", err)
+		c.JSON(http.StatusServiceUnavailable, errorResponse{Error: "rockets could not be loaded, retry later"})
+		return
+	}
+
+	rockets := make([]rocketResponse, 0, len(snapshots))
+	for _, s := range snapshots {
+		rockets = append(rockets, newRocketResponse(s))
+	}
+	c.JSON(http.StatusOK, rockets)
+}
+
+// @Summary	Get a launched rocket
+// @Tags		rockets
+// @Produce	json
+// @Param		channel	path		string	true	"Rocket channel"	format(uuid)
+// @Success	200		{object}	rocketResponse
+// @Failure	400		{object}	errorResponse
+// @Failure	404		{object}	errorResponse
+// @Failure	503		{object}	errorResponse
+// @Router		/rockets/{channel} [get]
+func (h handlers) getRocket(c *gin.Context) {
+	channel, err := rocket.NewChannel(c.Param("channel"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, errorResponse{Error: err.Error()})
+		return
+	}
+
+	snapshot, err := h.queries.Get(c.Request.Context(), channel)
+	if errors.Is(err, app.ErrNotFound) {
+		c.JSON(http.StatusNotFound, errorResponse{Error: err.Error()})
+		return
+	}
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "get rocket failed", "channel", channel.String(), "error", err)
+		c.JSON(http.StatusServiceUnavailable, errorResponse{Error: "rocket could not be loaded, retry later"})
+		return
+	}
+
+	c.JSON(http.StatusOK, newRocketResponse(snapshot))
+}

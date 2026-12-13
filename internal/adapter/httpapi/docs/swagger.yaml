@@ -1,0 +1,202 @@
+basePath: /
+definitions:
+  httpapi.errorResponse:
+    properties:
+      error:
+        example: 'invalid message: missing metadata'
+        type: string
+    type: object
+  httpapi.messageMetadata:
+    properties:
+      channel:
+        example: 467cbde6-01a1-5883-b6df-9bb52c2a468d
+        format: uuid
+        type: string
+      messageNumber:
+        example: 1
+        minimum: 1
+        type: integer
+      messageTime:
+        example: "2026-12-13T06:42:25.654021466Z"
+        format: date-time
+        type: string
+      messageType:
+        enum:
+        - RocketLaunched
+        - RocketSpeedIncreased
+        - RocketSpeedDecreased
+        - RocketMissionChanged
+        - RocketExploded
+        example: RocketLaunched
+        type: string
+    type: object
+  httpapi.messageRequest:
+    properties:
+      message:
+        type: object
+      metadata:
+        $ref: '#/definitions/httpapi.messageMetadata'
+    type: object
+  httpapi.messageResponse:
+    properties:
+      outcome:
+        enum:
+        - applied
+        - buffered
+        - duplicate
+        - ignored
+        example: applied
+        type: string
+    type: object
+  httpapi.rocketResponse:
+    properties:
+      channel:
+        example: 467cbde6-01a1-5883-b6df-9bb52c2a468d
+        format: uuid
+        type: string
+      explosionReason:
+        example: PRESSURE_VESSEL_FAILURE
+        type: string
+      lastMessageNumber:
+        example: 2
+        type: integer
+      launchedAt:
+        example: "2026-12-13T06:42:25.654021466Z"
+        format: date-time
+        type: string
+      mission:
+        example: SKYLAB
+        type: string
+      speed:
+        example: 5500
+        minimum: 0
+        type: integer
+      status:
+        enum:
+        - IN_FLIGHT
+        - EXPLODED
+        example: IN_FLIGHT
+        type: string
+      type:
+        example: Thor-Agena
+        type: string
+      updatedAt:
+        example: "2026-12-13T06:42:26.609052175Z"
+        format: date-time
+        type: string
+    type: object
+info:
+  contact: {}
+  description: Ingests rocket telemetry messages and serves the current state of each
+    rocket.
+  title: Rockets API
+  version: "1.0"
+paths:
+  /messages:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Rocket message
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.messageRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.messageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpapi.errorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httpapi.errorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/httpapi.errorResponse'
+      summary: Receive a rocket message
+      tags:
+      - messages
+  /rockets:
+    get:
+      parameters:
+      - default: channel
+        description: Sort field
+        enum:
+        - channel
+        - type
+        - speed
+        - mission
+        - status
+        - launchedAt
+        in: query
+        name: sort
+        type: string
+      - default: asc
+        description: Sort order
+        enum:
+        - asc
+        - desc
+        in: query
+        name: order
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/httpapi.rocketResponse'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpapi.errorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/httpapi.errorResponse'
+      summary: List launched rockets
+      tags:
+      - rockets
+  /rockets/{channel}:
+    get:
+      parameters:
+      - description: Rocket channel
+        format: uuid
+        in: path
+        name: channel
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.rocketResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpapi.errorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.errorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/httpapi.errorResponse'
+      summary: Get a launched rocket
+      tags:
+      - rockets
+swagger: "2.0"
