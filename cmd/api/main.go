@@ -37,9 +37,9 @@ type config struct {
 }
 
 func main() {
-	envErr := loadDotEnv()
+	envErr := godotenv.Load()
 	logging.Setup("rockets-api")
-	if envErr != nil {
+	if envErr != nil && !errors.Is(envErr, fs.ErrNotExist) {
 		slog.Error("api failed to start", "error", envErr)
 		os.Exit(1)
 	}
@@ -135,11 +135,4 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
-}
-
-func loadDotEnv() error {
-	if err := godotenv.Load(); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("load .env: %w", err)
-	}
-	return nil
 }

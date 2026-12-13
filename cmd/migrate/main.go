@@ -27,9 +27,9 @@ const (
 var errUsage = errors.New(usage)
 
 func main() {
-	envErr := loadDotEnv()
+	envErr := godotenv.Load()
 	logging.Setup("rockets-migrate")
-	if envErr != nil {
+	if envErr != nil && !errors.Is(envErr, fs.ErrNotExist) {
 		slog.Error("migrate failed to start", "error", envErr)
 		os.Exit(1)
 	}
@@ -106,13 +106,6 @@ func status(ctx context.Context, db *sql.DB) error {
 			"state", string(s.State),
 			"appliedAt", s.AppliedAt,
 		)
-	}
-	return nil
-}
-
-func loadDotEnv() error {
-	if err := godotenv.Load(); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("load .env: %w", err)
 	}
 	return nil
 }
