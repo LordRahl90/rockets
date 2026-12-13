@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"reflect"
 	"slices"
@@ -34,9 +35,8 @@ func launched(channel rocket.Channel, number rocket.MessageNumber, rocketType st
 
 func record(t *testing.T, s *Store, e rocket.Event) {
 	t.Helper()
-	err := s.Update(t.Context(), e.Meta().Channel, func(r *rocket.Rocket) error {
-		_, err := r.Record(e)
-		return err
+	err := s.Update(t.Context(), e.Meta().Channel, func(r *rocket.Rocket) (rocket.Result, error) {
+		return r.Record(e)
 	})
 	if err != nil {
 		t.Fatalf("record message %d: %v", e.Meta().Number, err)
@@ -73,9 +73,8 @@ func TestUpdateConcurrentSerializes(t *testing.T) {
 	errs := make(chan error, 50)
 	for n := rocket.MessageNumber(2); n <= 51; n++ {
 		wg.Go(func() {
-			err := s.Update(t.Context(), channel, func(r *rocket.Rocket) error {
-				_, err := r.Record(rocket.SpeedIncreased{Metadata: meta(channel, n), By: 1})
-				return err
+			err := s.Update(t.Context(), channel, func(r *rocket.Rocket) (rocket.Result, error) {
+				return r.Record(rocket.SpeedIncreased{Metadata: meta(channel, n), By: 1})
 			})
 			if err != nil {
 				errs <- err
@@ -121,9 +120,9 @@ func TestUpdateLockTimeout(t *testing.T) {
 	defer cancel()
 	called := false
 	started := time.Now()
-	err = s.Update(ctx, channel, func(*rocket.Rocket) error {
+	err = s.Update(ctx, channel, func(*rocket.Rocket) (rocket.Result, error) {
 		called = true
-		return nil
+		return rocket.Result{}, nil
 	})
 	elapsed := time.Since(started)
 
@@ -146,11 +145,11 @@ func TestUpdateFnErrorLeavesRowUnchanged(t *testing.T) {
 	before := get(t, s, channel)
 
 	failure := errors.New("boom")
-	err := s.Update(t.Context(), channel, func(r *rocket.Rocket) error {
+	err := s.Update(t.Context(), channel, func(r *rocket.Rocket) (rocket.Result, error) {
 		if _, err := r.Record(rocket.SpeedIncreased{Metadata: meta(channel, 2), By: 1000}); err != nil {
-			return err
+			return rocket.Result{}, err
 		}
-		return failure
+		return rocket.Result{}, failure
 	})
 	if !errors.Is(err, failure) {
 		t.Fatalf("err = %v, want %v", err, failure)
@@ -207,7 +206,7 @@ func TestUpdatePendingSurvivesBetweenCalls(t *testing.T) {
 	}
 
 	var pending []rocket.MessageNumber
-	err := s.Update(t.Context(), channel, func(r *rocket.Rocket) error {
+	err := s.Update(t.Context(), channel, func(r *rocket.Rocket) (rocket.Result, error) {
 		snapshot := r.Snapshot()
 		if snapshot.Status != rocket.StatusAwaitingLaunch || snapshot.LastApplied != 0 {
 			t.Errorf("unexpected state before launch: %+v", snapshot)
@@ -215,7 +214,7 @@ func TestUpdatePendingSurvivesBetweenCalls(t *testing.T) {
 		for _, e := range snapshot.Pending {
 			pending = append(pending, e.Meta().Number)
 		}
-		return nil
+		return rocket.Result{}, nil
 	})
 	if err != nil {
 		t.Fatalf("inspect rocket: %v", err)
@@ -323,6 +322,88 @@ func channels(snapshots []rocket.Snapshot) []rocket.Channel {
 	out := make([]rocket.Channel, 0, len(snapshots))
 	for _, s := range snapshots {
 		out = append(out, s.Channel)
+	}
+	return out
+}
+
+func TestMessagesRecordEveryMessageOnceWithItsState(t *testing.T) {
+	s := newTestStore(t)
+	channel := rocket.Channel("a2a2c3d4-0000-4000-8000-000000000010")
+	events := flight(channel)
+
+	record(t, s, events[2])
+	record(t, s, events[1])
+	record(t, s, events[1])
+
+	pending, err := s.Messages(t.Context(), channel)
+	if err != nil {
+		t.Fatalf("messages: %v", err)
+	}
+	if got := states(pending); !slices.Equal(got, []string{"2 pending", "3 pending"}) {
+		t.Fatalf("before launch = %v, want 2 and 3 pending", got)
+	}
+	for _, m := range pending {
+		if m.ReceivedAt.IsZero() || !m.ProcessedAt.IsZero() {
+			t.Errorf("pending message %d: receivedAt %v processedAt %v", m.Event.Meta().Number, m.ReceivedAt, m.ProcessedAt)
+		}
+	}
+
+	for _, e := range append(events[3:], events[0], events[0]) {
+		record(t, s, e)
+	}
+
+	all, err := s.Messages(t.Context(), channel)
+	if err != nil {
+		t.Fatalf("messages: %v", err)
+	}
+	want := []string{"1 applied", "2 applied", "3 applied", "4 applied", "5 applied", "6 applied", "7 ignored"}
+	if got := states(all); !slices.Equal(got, want) {
+		t.Fatalf("after launch = %v, want %v", got, want)
+	}
+	for i, m := range all {
+		if !reflect.DeepEqual(m.Event, events[i]) {
+			t.Errorf("message %d = %+v, want %+v", i+1, m.Event, events[i])
+		}
+		if m.ProcessedAt.IsZero() || m.ProcessedAt.Before(m.ReceivedAt) {
+			t.Errorf("message %d: receivedAt %v processedAt %v", i+1, m.ReceivedAt, m.ProcessedAt)
+		}
+	}
+}
+
+func TestReplayingMessagesRebuildsRocket(t *testing.T) {
+	s := newTestStore(t)
+	channel := rocket.Channel("b2a2c3d4-0000-4000-8000-000000000011")
+	events := flight(channel)
+	delivery := append(slices.Clone(events), events[3], events[5])
+	rand.New(rand.NewPCG(11, 17)).Shuffle(len(delivery), func(i, j int) {
+		delivery[i], delivery[j] = delivery[j], delivery[i]
+	})
+	for _, e := range delivery {
+		record(t, s, e)
+	}
+
+	messages, err := s.Messages(t.Context(), channel)
+	if err != nil {
+		t.Fatalf("messages: %v", err)
+	}
+	replayed := rocket.New(channel)
+	for _, m := range messages {
+		if _, err := replayed.Record(m.Event); err != nil {
+			t.Fatalf("replay message %d: %v", m.Event.Meta().Number, err)
+		}
+	}
+
+	got, want := replayed.Snapshot(), get(t, s, channel)
+	got.Pending, want.Pending = nil, nil
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("replayed rocket differs from stored rocket:\nreplayed %+v\nstored   %+v", got, want)
+	}
+}
+
+func states(records []app.MessageRecord) []string {
+	out := make([]string, 0, len(records))
+	for _, r := range records {
+		out = append(out, fmt.Sprintf("%d %s", r.Event.Meta().Number, r.State))
 	}
 	return out
 }

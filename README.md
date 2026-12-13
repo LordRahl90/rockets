@@ -48,6 +48,7 @@ To run the API outside Docker against the compose database: `make run`.
 | `POST` | `/messages` | Receive a rocket message. `200 {"outcome": "applied" \| "buffered" \| "duplicate" \| "ignored"}`, `400` invalid message, `413` body over 1 MiB, `503` storage unavailable (the sender retries) |
 | `GET` | `/rockets?sort=<field>&order=<asc\|desc>` | All launched rockets. `sort`: `channel` (default), `type`, `speed`, `mission`, `status`, `launchedAt` |
 | `GET` | `/rockets/{channel}` | One rocket. `404` if unknown or not launched yet |
+| `GET` | `/rockets/{channel}/messages` | Every message received for a launched rocket, in message-number order, with its `state` (`pending`, `applied`, `ignored`), `receivedAt` and `processedAt`. `404` if unknown or not launched yet |
 | `GET` | `/swagger/index.html` | API docs |
 
 Example rocket:
@@ -157,6 +158,18 @@ So ordering decides *when* an event reaches the state machine, and the state mac
 allowed. A disallowed event (e.g. a speed change after an explosion) is logged and skipped but still advances
 `lastApplied`, so one bad message can never block the rest of a rocket's stream.
 
+**Storage.** Two tables:
+
+- `rockets` holds each rocket's current state and `last_applied`: the read model behind `GET /rockets`.
+- `rocket_messages` holds every message received, once (primary key `channel, message_number`), with its `state`:
+  `pending` while it waits for an earlier message, then `applied` or `ignored`, plus `received_at` and
+  `processed_at`.
+
+Both are written in the same transaction, so they never disagree: replaying a rocket's `rocket_messages` in
+message-number order through `rocket.New` and `Record` rebuilds its `rockets` row exactly (a test checks this after
+shuffled, duplicated delivery). Messages applied before migration `00002` were not kept, so for rockets that existed
+then, the history only starts at the messages that were still pending.
+
 **Concurrency.** Each message is handled synchronously in one short transaction: create the rocket row if missing,
 lock it with `SELECT … FOR UPDATE`, restore the aggregate, record the event, save. Messages for the same rocket
 serialise on the row lock; different rockets proceed in parallel. A `lock_timeout` of 5s and a 10s request deadline
@@ -171,7 +184,8 @@ app          Ingester.Receive → store.Update(channel, fn)
    │
 persistence  BEGIN
              ensure the rocket row exists
-             SELECT … FOR UPDATE            lock the row, load the rocket with its pending messages
+             SELECT … FOR UPDATE            lock the rocket row
+             load its pending rows from rocket_messages
              Restore the aggregate
    │
 domain       fn: rocket.Record(event)
@@ -179,16 +193,18 @@ domain       fn: rocket.Record(event)
                otherwise add it to pending, then apply lastApplied+1, +2, …
                while they are present, in order, through the state machine
    │
-persistence  save the rocket (state, lastApplied, remaining pending)
+persistence  insert the new message as pending if it was buffered
+             mark every applied or ignored message (with processed_at)
+             save the rocket (state, lastApplied)
              COMMIT                         lock released
    │
 httpapi      200 {"outcome": "applied" | "buffered" | "duplicate"}
 ```
 
-The new message is never inserted on its own: it joins the rocket's `pending` buffer in memory and the whole row is
-saved once. The domain decides what to apply; `app` only wraps it in `store.Update` and logs ignored events. If
-message 2 is missing, messages 3, 4 and 5 each return `buffered`; when 2 arrives, its request applies 2–5 in order
-and commits once.
+The domain decides what to apply and returns a `Result` listing the applied and ignored events; persistence turns
+that into `rocket_messages` rows, and `app` logs ignored events. If message 2 is missing, messages 3, 4 and 5 are
+stored as `pending` and each return `buffered`; when 2 arrives, its request applies 2–5 in order, marks all four
+`applied` and commits once. A duplicate changes nothing in either table.
 
 ## Shortcuts and trade-offs
 
@@ -199,7 +215,10 @@ and commits once.
   at-least-once delivery, so it will arrive; a "skip the gap after a timeout" policy is a possible extension.
 - **Sorting uses `CASE` expressions** because sqlc has no dynamic `ORDER BY`. It is injection-safe (bound
   parameters, whitelisted fields) but can't use indexes; fine for tens of rockets.
-- **`pending` is stored as JSONB** on the rocket row, in the same format the messages arrive in.
+- **Message payloads are stored as JSONB** in `rocket_messages`, in the same format the messages arrive in, so the
+  same codec reads them back.
+- **`rocket_messages` grows by one row per message** (about 40 MB for a full 100,000-message run). A retention or
+  archiving policy would be needed for long-running production use.
 - **Speed never goes negative**: a decrease larger than the current speed floors at 0.
 
 ## Future improvements

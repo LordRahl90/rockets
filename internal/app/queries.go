@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"rockets/internal/domain/rocket"
 )
@@ -62,9 +63,25 @@ type ListOptions struct {
 	Order SortOrder
 }
 
+type MessageState string
+
+const (
+	MessagePending MessageState = "pending"
+	MessageApplied MessageState = "applied"
+	MessageIgnored MessageState = "ignored"
+)
+
+type MessageRecord struct {
+	Event       rocket.Event
+	State       MessageState
+	ReceivedAt  time.Time
+	ProcessedAt time.Time
+}
+
 type rocketReader interface {
 	Get(ctx context.Context, channel rocket.Channel) (rocket.Snapshot, error)
 	List(ctx context.Context, opts ListOptions) ([]rocket.Snapshot, error)
+	Messages(ctx context.Context, channel rocket.Channel) ([]MessageRecord, error)
 }
 
 type Queries struct {
@@ -84,6 +101,13 @@ func (q *Queries) Get(ctx context.Context, channel rocket.Channel) (rocket.Snaps
 		return rocket.Snapshot{}, ErrNotFound
 	}
 	return s, nil
+}
+
+func (q *Queries) Messages(ctx context.Context, channel rocket.Channel) ([]MessageRecord, error) {
+	if _, err := q.Get(ctx, channel); err != nil {
+		return nil, err
+	}
+	return q.rockets.Messages(ctx, channel)
 }
 
 func (q *Queries) List(ctx context.Context, opts ListOptions) ([]rocket.Snapshot, error) {

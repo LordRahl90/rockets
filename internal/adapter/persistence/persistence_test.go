@@ -67,7 +67,7 @@ func run(m *testing.M) (int, error) {
 
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
-	if _, err := testPool.Exec(t.Context(), "TRUNCATE rockets"); err != nil {
+	if _, err := testPool.Exec(t.Context(), "TRUNCATE rockets CASCADE"); err != nil {
 		t.Fatalf("truncate rockets: %v", err)
 	}
 	return NewStore(testPool)

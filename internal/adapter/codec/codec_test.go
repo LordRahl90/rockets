@@ -160,52 +160,6 @@ func TestEncodeDecodeRoundTrip(t *testing.T) {
 	}
 }
 
-func TestEncodeDecodeListRoundTrip(t *testing.T) {
-	events := make([]rocket.Event, 0, len(samples()))
-	for _, sample := range samples() {
-		e, err := codec.Decode([]byte(sample))
-		if err != nil {
-			t.Fatalf("Decode: %v", err)
-		}
-		events = append(events, e)
-	}
-
-	data, err := codec.EncodeList(events)
-	if err != nil {
-		t.Fatalf("EncodeList: %v", err)
-	}
-	decoded, err := codec.DecodeList(data)
-	if err != nil {
-		t.Fatalf("DecodeList: %v", err)
-	}
-	if len(decoded) != len(events) {
-		t.Fatalf("decoded %d events, want %d", len(decoded), len(events))
-	}
-	for i := range events {
-		assertSameEvent(t, decoded[i], events[i])
-	}
-}
-
-func TestEncodeDecodeEmptyList(t *testing.T) {
-	data, err := codec.EncodeList(nil)
-	if err != nil {
-		t.Fatalf("EncodeList: %v", err)
-	}
-	decoded, err := codec.DecodeList(data)
-	if err != nil {
-		t.Fatalf("DecodeList: %v", err)
-	}
-	if len(decoded) != 0 {
-		t.Errorf("decoded %d events, want 0", len(decoded))
-	}
-}
-
-func TestDecodeListRejectsMalformedJSON(t *testing.T) {
-	if _, err := codec.DecodeList([]byte(`[{`)); !errors.Is(err, codec.ErrInvalidMessage) {
-		t.Errorf("err = %v, want ErrInvalidMessage", err)
-	}
-}
-
 func TestDecodeErrors(t *testing.T) {
 	tests := []struct {
 		name    string

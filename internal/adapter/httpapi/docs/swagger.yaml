@@ -48,6 +48,42 @@ definitions:
         example: applied
         type: string
     type: object
+  httpapi.rocketMessageResponse:
+    properties:
+      message:
+        type: object
+      messageNumber:
+        example: 2
+        type: integer
+      messageTime:
+        example: "2026-12-13T06:42:26.609052175Z"
+        format: date-time
+        type: string
+      messageType:
+        enum:
+        - RocketLaunched
+        - RocketSpeedIncreased
+        - RocketSpeedDecreased
+        - RocketMissionChanged
+        - RocketExploded
+        example: RocketSpeedIncreased
+        type: string
+      processedAt:
+        example: "2026-12-13T06:42:26.7Z"
+        format: date-time
+        type: string
+      receivedAt:
+        example: "2026-12-13T06:42:26.7Z"
+        format: date-time
+        type: string
+      state:
+        enum:
+        - pending
+        - applied
+        - ignored
+        example: applied
+        type: string
+    type: object
   httpapi.rocketResponse:
     properties:
       channel:
@@ -197,6 +233,39 @@ paths:
           schema:
             $ref: '#/definitions/httpapi.errorResponse'
       summary: Get a launched rocket
+      tags:
+      - rockets
+  /rockets/{channel}/messages:
+    get:
+      parameters:
+      - description: Rocket channel
+        format: uuid
+        in: path
+        name: channel
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/httpapi.rocketMessageResponse'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpapi.errorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.errorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/httpapi.errorResponse'
+      summary: List the messages of a launched rocket
       tags:
       - rockets
 swagger: "2.0"

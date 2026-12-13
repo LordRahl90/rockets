@@ -167,6 +167,56 @@
                     }
                 }
             }
+        },
+        "/rockets/{channel}/messages": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "rockets"
+                ],
+                "summary": "List the messages of a launched rocket",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Rocket channel",
+                        "name": "channel",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/httpapi.rocketMessageResponse"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.errorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.errorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.errorResponse"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
@@ -230,6 +280,53 @@
                         "applied",
                         "buffered",
                         "duplicate",
+                        "ignored"
+                    ],
+                    "example": "applied"
+                }
+            }
+        },
+        "httpapi.rocketMessageResponse": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "object"
+                },
+                "messageNumber": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "messageTime": {
+                    "type": "string",
+                    "format": "date-time",
+                    "example": "2026-12-13T06:42:26.609052175Z"
+                },
+                "messageType": {
+                    "type": "string",
+                    "enum": [
+                        "RocketLaunched",
+                        "RocketSpeedIncreased",
+                        "RocketSpeedDecreased",
+                        "RocketMissionChanged",
+                        "RocketExploded"
+                    ],
+                    "example": "RocketSpeedIncreased"
+                },
+                "processedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "example": "2026-12-13T06:42:26.7Z"
+                },
+                "receivedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "example": "2026-12-13T06:42:26.7Z"
+                },
+                "state": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "applied",
                         "ignored"
                     ],
                     "example": "applied"

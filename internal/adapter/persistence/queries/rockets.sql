@@ -16,8 +16,7 @@ SET status = $2,
     explosion_reason = $6,
     launched_at = $7,
     updated_at = $8,
-    last_applied = $9,
-    pending = $10
+    last_applied = $9
 WHERE channel = $1;
 
 -- name: GetLaunchedRocket :one

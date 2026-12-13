@@ -33,7 +33,7 @@ func NewStore(pool *pgxpool.Pool) *Store {
 	}
 }
 
-func (s *Store) Update(ctx context.Context, channel rocket.Channel, fn func(*rocket.Rocket) error) error {
+func (s *Store) Update(ctx context.Context, channel rocket.Channel, fn func(*rocket.Rocket) (rocket.Result, error)) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin transaction for rocket %s: %w", channel, err)
@@ -55,30 +55,142 @@ func (s *Store) Update(ctx context.Context, channel rocket.Channel, fn func(*roc
 	if err != nil {
 		return fmt.Errorf("lock rocket %s: %w", channel, err)
 	}
-	snapshot, err := toSnapshot(row)
+	pending, err := loadPending(ctx, q, channel)
 	if err != nil {
 		return err
 	}
+	snapshot := toSnapshot(row)
+	snapshot.Pending = pending
 	r, err := rocket.Restore(snapshot)
 	if err != nil {
 		return fmt.Errorf("restore rocket %s: %w", channel, err)
 	}
 
-	if err := fn(r); err != nil {
-		return err
-	}
-
-	params, err := toSaveParams(r.Snapshot())
+	result, err := fn(r)
 	if err != nil {
 		return err
 	}
-	if err := q.SaveRocket(ctx, params); err != nil {
+
+	after := r.Snapshot()
+	if err := saveMessages(ctx, q, pending, after.Pending, result); err != nil {
+		return err
+	}
+	if err := q.SaveRocket(ctx, toSaveParams(after)); err != nil {
 		return fmt.Errorf("save rocket %s: %w", channel, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit rocket %s: %w", channel, err)
 	}
 	return nil
+}
+
+func loadPending(ctx context.Context, q *sqlcdb.Queries, channel rocket.Channel) ([]rocket.Event, error) {
+	payloads, err := q.ListPendingMessages(ctx, channel.String())
+	if err != nil {
+		return nil, fmt.Errorf("load pending messages of rocket %s: %w", channel, err)
+	}
+	events := make([]rocket.Event, 0, len(payloads))
+	for _, payload := range payloads {
+		e, err := codec.Decode(payload)
+		if err != nil {
+			return nil, fmt.Errorf("decode pending message of rocket %s: %w", channel, err)
+		}
+		events = append(events, e)
+	}
+	return events, nil
+}
+
+func saveMessages(ctx context.Context, q *sqlcdb.Queries, before, after []rocket.Event, result rocket.Result) error {
+	known := make(map[rocket.MessageNumber]bool, len(before))
+	for _, e := range before {
+		known[e.Meta().Number] = true
+	}
+	for _, e := range after {
+		if known[e.Meta().Number] {
+			continue
+		}
+		m, err := toMessage(e)
+		if err != nil {
+			return err
+		}
+		if err := q.InsertPendingMessage(ctx, sqlcdb.InsertPendingMessageParams(m)); err != nil {
+			return fmt.Errorf("store pending message %d of rocket %s: %w", e.Meta().Number, e.Meta().Channel, err)
+		}
+	}
+	for _, e := range result.Applied {
+		if err := markProcessed(ctx, q, e, app.MessageApplied); err != nil {
+			return err
+		}
+	}
+	for _, ignored := range result.Ignored {
+		if err := markProcessed(ctx, q, ignored.Event, app.MessageIgnored); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type message struct {
+	Channel       string
+	MessageNumber int64
+	MessageType   string
+	MessageTime   pgtype.Timestamptz
+	Payload       []byte
+}
+
+func toMessage(e rocket.Event) (message, error) {
+	meta := e.Meta()
+	payload, err := codec.Encode(e)
+	if err != nil {
+		return message{}, fmt.Errorf("encode message %d of rocket %s: %w", meta.Number, meta.Channel, err)
+	}
+	return message{
+		Channel:       meta.Channel.String(),
+		MessageNumber: int64(meta.Number),
+		MessageType:   string(e.Kind()),
+		MessageTime:   toTimestamptz(meta.Time),
+		Payload:       payload,
+	}, nil
+}
+
+func markProcessed(ctx context.Context, q *sqlcdb.Queries, e rocket.Event, state app.MessageState) error {
+	m, err := toMessage(e)
+	if err != nil {
+		return err
+	}
+	err = q.MarkMessageProcessed(ctx, sqlcdb.MarkMessageProcessedParams{
+		Channel:       m.Channel,
+		MessageNumber: m.MessageNumber,
+		MessageType:   m.MessageType,
+		MessageTime:   m.MessageTime,
+		Payload:       m.Payload,
+		State:         string(state),
+	})
+	if err != nil {
+		return fmt.Errorf("mark message %d of rocket %s %s: %w", e.Meta().Number, e.Meta().Channel, state, err)
+	}
+	return nil
+}
+
+func (s *Store) Messages(ctx context.Context, channel rocket.Channel) ([]app.MessageRecord, error) {
+	rows, err := s.queries.ListRocketMessages(ctx, channel.String())
+	if err != nil {
+		return nil, fmt.Errorf("list messages of rocket %s: %w", channel, err)
+	}
+	records := make([]app.MessageRecord, 0, len(rows))
+	for _, row := range rows {
+		e, err := codec.Decode(row.Payload)
+		if err != nil {
+			return nil, fmt.Errorf("decode message %d of rocket %s: %w", row.MessageNumber, channel, err)
+		}
+		records = append(records, app.MessageRecord{
+			Event:       e,
+			State:       app.MessageState(row.State),
+			ReceivedAt:  fromTimestamptz(row.ReceivedAt),
+			ProcessedAt: fromTimestamptz(row.ProcessedAt),
+		})
+	}
+	return records, nil
 }
 
 func (s *Store) Get(ctx context.Context, channel rocket.Channel) (rocket.Snapshot, error) {
@@ -89,7 +201,7 @@ func (s *Store) Get(ctx context.Context, channel rocket.Channel) (rocket.Snapsho
 	if err != nil {
 		return rocket.Snapshot{}, fmt.Errorf("get rocket %s: %w", channel, err)
 	}
-	return toSnapshot(row)
+	return toSnapshot(row), nil
 }
 
 func (s *Store) List(ctx context.Context, opts app.ListOptions) ([]rocket.Snapshot, error) {
@@ -102,20 +214,12 @@ func (s *Store) List(ctx context.Context, opts app.ListOptions) ([]rocket.Snapsh
 	}
 	snapshots := make([]rocket.Snapshot, 0, len(rows))
 	for _, row := range rows {
-		snapshot, err := toSnapshot(row)
-		if err != nil {
-			return nil, err
-		}
-		snapshots = append(snapshots, snapshot)
+		snapshots = append(snapshots, toSnapshot(row))
 	}
 	return snapshots, nil
 }
 
-func toSnapshot(row sqlcdb.Rocket) (rocket.Snapshot, error) {
-	pending, err := codec.DecodeList(row.Pending)
-	if err != nil {
-		return rocket.Snapshot{}, fmt.Errorf("decode pending messages of rocket %s: %w", row.Channel, err)
-	}
+func toSnapshot(row sqlcdb.Rocket) rocket.Snapshot {
 	return rocket.Snapshot{
 		Channel:         rocket.Channel(row.Channel),
 		Status:          rocket.Status(row.Status),
@@ -126,15 +230,10 @@ func toSnapshot(row sqlcdb.Rocket) (rocket.Snapshot, error) {
 		LaunchedAt:      fromTimestamptz(row.LaunchedAt),
 		UpdatedAt:       fromTimestamptz(row.UpdatedAt),
 		LastApplied:     rocket.MessageNumber(row.LastApplied),
-		Pending:         pending,
-	}, nil
+	}
 }
 
-func toSaveParams(s rocket.Snapshot) (sqlcdb.SaveRocketParams, error) {
-	pending, err := codec.EncodeList(s.Pending)
-	if err != nil {
-		return sqlcdb.SaveRocketParams{}, fmt.Errorf("encode pending messages of rocket %s: %w", s.Channel, err)
-	}
+func toSaveParams(s rocket.Snapshot) sqlcdb.SaveRocketParams {
 	return sqlcdb.SaveRocketParams{
 		Channel:         s.Channel.String(),
 		Status:          string(s.Status),
@@ -145,8 +244,7 @@ func toSaveParams(s rocket.Snapshot) (sqlcdb.SaveRocketParams, error) {
 		LaunchedAt:      toTimestamptz(s.LaunchedAt),
 		UpdatedAt:       toTimestamptz(s.UpdatedAt),
 		LastApplied:     int64(s.LastApplied),
-		Pending:         pending,
-	}, nil
+	}
 }
 
 func deref(s *string) string {

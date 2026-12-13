@@ -70,7 +70,7 @@ func Decode(data []byte) (rocket.Event, error) {
 }
 
 func Encode(e rocket.Event) ([]byte, error) {
-	payload, err := encodePayload(e)
+	payload, err := EncodePayload(e)
 	if err != nil {
 		return nil, err
 	}
@@ -84,34 +84,6 @@ func Encode(e rocket.Event) ([]byte, error) {
 		},
 		Message: payload,
 	})
-}
-
-func EncodeList(events []rocket.Event) ([]byte, error) {
-	items := make([]json.RawMessage, 0, len(events))
-	for _, e := range events {
-		data, err := Encode(e)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, data)
-	}
-	return json.Marshal(items)
-}
-
-func DecodeList(data []byte) ([]rocket.Event, error) {
-	var items []json.RawMessage
-	if err := json.Unmarshal(data, &items); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidMessage, err)
-	}
-	events := make([]rocket.Event, 0, len(items))
-	for _, item := range items {
-		e, err := Decode(item)
-		if err != nil {
-			return nil, err
-		}
-		events = append(events, e)
-	}
-	return events, nil
 }
 
 func decodeMetadata(m metadata) (rocket.Metadata, error) {
@@ -209,7 +181,7 @@ func decodeExploded(meta rocket.Metadata, raw json.RawMessage) (rocket.Event, er
 	return rocket.Exploded{Metadata: meta, Reason: reason}, nil
 }
 
-func encodePayload(e rocket.Event) (json.RawMessage, error) {
+func EncodePayload(e rocket.Event) (json.RawMessage, error) {
 	switch ev := e.(type) {
 	case rocket.Launched:
 		speed := int64(ev.LaunchSpeed)
