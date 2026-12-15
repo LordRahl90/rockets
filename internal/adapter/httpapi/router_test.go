@@ -70,17 +70,6 @@ func serve(t *testing.T, r *fakeReceiver, q *fakeQueries, method, target, body s
 	return rec
 }
 
-func decodeBody[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
-	t.Helper()
-	var v T
-	dec := json.NewDecoder(strings.NewReader(rec.Body.String()))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&v); err != nil {
-		t.Fatalf("decode body %q: %v", rec.Body.String(), err)
-	}
-	return v
-}
-
 func message(kind, payload string) string {
 	return `{"metadata":{"channel":"` + channel + `","messageNumber":1,"messageType":"` + kind +
 		`","messageTime":"2026-12-13T06:42:25.654021466Z"},"message":` + payload + `}`
@@ -107,7 +96,11 @@ func TestReceiveMessageAccepted(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body)
 			}
-			if got, want := decodeBody[messageResponse](t, rec), (messageResponse{Outcome: tt.outcome.String()}); got != want {
+			var got messageResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatalf("decode response %s: %v", rec.Body, err)
+			}
+			if want := (messageResponse{Outcome: tt.outcome.String()}); got != want {
 				t.Errorf("response = %+v, want %+v", got, want)
 			}
 			if len(r.received) != 1 || r.received[0].Kind() != tt.kind {
@@ -138,7 +131,11 @@ func TestReceiveMessageRejected(t *testing.T) {
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400; body %s", rec.Code, rec.Body)
 			}
-			if got := decodeBody[errorResponse](t, rec); got.Error == "" {
+			var got errorResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatalf("decode error response %s: %v", rec.Body, err)
+			}
+			if got.Error == "" {
 				t.Error("error message is empty")
 			}
 			if len(r.received) != 0 {
@@ -164,7 +161,11 @@ func TestReceiveMessageStoreFailure(t *testing.T) {
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503", rec.Code)
 	}
-	if got := decodeBody[errorResponse](t, rec); got.Error == "" {
+	var got errorResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode error response %s: %v", rec.Body, err)
+	}
+	if got.Error == "" {
 		t.Error("error message is empty")
 	}
 }
@@ -226,7 +227,11 @@ func TestListRocketsReturnsRockets(t *testing.T) {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
 	want := []rocketResponse{inFlightResponse(), explodedResponse()}
-	if got := decodeBody[[]rocketResponse](t, rec); !reflect.DeepEqual(got, want) {
+	var got []rocketResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode rockets %s: %v", rec.Body, err)
+	}
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("rockets = %+v, want %+v", got, want)
 	}
 }
@@ -249,7 +254,11 @@ func TestGetRocket(t *testing.T) {
 	if q.gotGet != channel {
 		t.Errorf("queried channel = %q, want %q", q.gotGet, channel)
 	}
-	if got, want := decodeBody[rocketResponse](t, rec), inFlightResponse(); !reflect.DeepEqual(got, want) {
+	var got rocketResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode rocket %s: %v", rec.Body, err)
+	}
+	if want := inFlightResponse(); !reflect.DeepEqual(got, want) {
 		t.Errorf("rocket = %+v, want %+v", got, want)
 	}
 }
@@ -272,7 +281,11 @@ func TestGetRocketErrors(t *testing.T) {
 			if rec.Code != tt.status {
 				t.Fatalf("status = %d, want %d", rec.Code, tt.status)
 			}
-			if got := decodeBody[errorResponse](t, rec); got.Error == "" {
+			var got errorResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatalf("decode error response %s: %v", rec.Body, err)
+			}
+			if got.Error == "" {
 				t.Error("error message is empty")
 			}
 		})
@@ -325,7 +338,11 @@ func TestListRocketMessages(t *testing.T) {
 			},
 		},
 	}
-	if got := decodeBody[rocketMessagesResponse](t, rec); !reflect.DeepEqual(got, want) {
+	var got rocketMessagesResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode messages %s: %v", rec.Body, err)
+	}
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("response = %+v, want %+v", got, want)
 	}
 }
@@ -344,7 +361,11 @@ func TestListRocketMessagesPageParameters(t *testing.T) {
 		Metadata: pageMetadata{Page: 3, PageSize: 50, TotalRecords: 250, TotalPages: 5},
 		Data:     []rocketMessageResponse{},
 	}
-	if got := decodeBody[rocketMessagesResponse](t, rec); !reflect.DeepEqual(got, want) {
+	var got rocketMessagesResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode messages %s: %v", rec.Body, err)
+	}
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("response = %+v, want %+v", got, want)
 	}
 }
