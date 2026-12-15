@@ -96,6 +96,7 @@ func ParsePage(number, size string) Page {
 func atoi(s string) int {
 	n, err := strconv.Atoi(s)
 	if err != nil {
+		// intentionally revert to default instead of returning errors.
 		return 0
 	}
 	return n
