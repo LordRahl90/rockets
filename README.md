@@ -185,7 +185,8 @@ Migrations also run automatically on API startup (`MIGRATE_ON_START`). In the co
   against a testcontainers Postgres, driven only through HTTP with the wire format. Covers a rocket's lifecycle step
   by step, out-of-order and shuffled delivery, disallowed transitions (an explosion or speed change before launch, a
   second launch, anything after an explosion), redelivery, the speed floor, case-insensitive channels, rejected
-  messages, unknown channels and the health check against the real database. These tests carry the `e2e` build tag, so `make test` skips them.
+  messages, unknown channels and the health check against the real database. These tests carry the `e2e` build
+  tag, so `make test` skips them.
 
 CI (GitHub Actions) runs `lint`, `test`, `test-shuffle`, `test-race` and `test-e2e` as separate jobs.
 
