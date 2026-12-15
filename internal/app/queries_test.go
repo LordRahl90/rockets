@@ -15,8 +15,13 @@ const channelC rocket.Channel = "0e9e9df5-38fd-52e2-916f-c858b9eb4ea5"
 type fakeReader struct {
 	snapshots map[rocket.Channel]rocket.Snapshot
 	list      []rocket.Snapshot
+	messages  []app.MessageRecord
 	err       error
 	gotOpts   app.ListOptions
+}
+
+func (r *fakeReader) Messages(_ context.Context, _ rocket.Channel) ([]app.MessageRecord, error) {
+	return r.messages, nil
 }
 
 func (r *fakeReader) Get(_ context.Context, channel rocket.Channel) (rocket.Snapshot, error) {
@@ -82,6 +87,28 @@ func TestQueriesGetPassesThroughErrors(t *testing.T) {
 	_, err := app.NewQueries(&fakeReader{err: readerErr}).Get(t.Context(), channelA)
 	if !errors.Is(err, readerErr) {
 		t.Fatalf("err = %v, want %v", err, readerErr)
+	}
+}
+
+func TestQueriesMessages(t *testing.T) {
+	records := []app.MessageRecord{{State: app.MessageApplied}}
+	reader := &fakeReader{
+		snapshots: map[rocket.Channel]rocket.Snapshot{
+			channelA: snapshot(channelA, rocket.StatusInFlight),
+			channelB: snapshot(channelB, rocket.StatusAwaitingLaunch),
+		},
+		messages: records,
+	}
+	queries := app.NewQueries(reader)
+
+	got, err := queries.Messages(t.Context(), channelA)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("Messages(launched) = %v, %v; want 1 record", got, err)
+	}
+	for _, ch := range []rocket.Channel{channelB, channelC} {
+		if _, err := queries.Messages(t.Context(), ch); !errors.Is(err, app.ErrNotFound) {
+			t.Errorf("Messages(%s) err = %v, want ErrNotFound", ch, err)
+		}
 	}
 }
 

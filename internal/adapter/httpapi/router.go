@@ -30,6 +30,7 @@ type receiver interface {
 type rocketQueries interface {
 	Get(ctx context.Context, channel rocket.Channel) (rocket.Snapshot, error)
 	List(ctx context.Context, opts app.ListOptions) ([]rocket.Snapshot, error)
+	Messages(ctx context.Context, channel rocket.Channel) ([]app.MessageRecord, error)
 }
 
 type handlers struct {
@@ -56,6 +57,7 @@ func NewRouter(r receiver, q rocketQueries) *gin.Engine {
 	router.POST("/messages", h.receiveMessage)
 	router.GET("/rockets", h.listRockets)
 	router.GET("/rockets/:channel", h.getRocket)
+	router.GET("/rockets/:channel/messages", h.listRocketMessages)
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
 	return router

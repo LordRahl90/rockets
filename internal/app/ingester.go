@@ -9,7 +9,7 @@ import (
 )
 
 type rocketStore interface {
-	Update(ctx context.Context, channel rocket.Channel, fn func(*rocket.Rocket) error) error
+	Update(ctx context.Context, channel rocket.Channel, fn func(*rocket.Rocket) (rocket.Result, error)) error
 }
 
 type Ingester struct {
@@ -23,10 +23,10 @@ func NewIngester(store rocketStore) *Ingester {
 func (i *Ingester) Receive(ctx context.Context, e rocket.Event) (rocket.Outcome, error) {
 	meta := e.Meta()
 	var result rocket.Result
-	err := i.store.Update(ctx, meta.Channel, func(r *rocket.Rocket) error {
+	err := i.store.Update(ctx, meta.Channel, func(r *rocket.Rocket) (rocket.Result, error) {
 		var recordErr error
 		result, recordErr = r.Record(e)
-		return recordErr
+		return result, recordErr
 	})
 	if err != nil {
 		return 0, fmt.Errorf("record message %d for rocket %s: %w", meta.Number, meta.Channel, err)

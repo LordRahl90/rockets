@@ -25,19 +25,21 @@ func newFakeStore() *fakeStore {
 	return &fakeStore{rockets: map[rocket.Channel]*rocket.Rocket{}}
 }
 
-func (s *fakeStore) Update(_ context.Context, channel rocket.Channel, fn func(*rocket.Rocket) error) error {
+func (s *fakeStore) Update(_ context.Context, channel rocket.Channel, fn func(*rocket.Rocket) (rocket.Result, error)) error {
 	if s.err != nil {
 		return s.err
 	}
 	if s.override != nil {
-		return fn(s.override)
+		_, err := fn(s.override)
+		return err
 	}
 	r, ok := s.rockets[channel]
 	if !ok {
 		r = rocket.New(channel)
 		s.rockets[channel] = r
 	}
-	return fn(r)
+	_, err := fn(r)
+	return err
 }
 
 var start = time.Date(2026, 12, 13, 6, 42, 25, 0, time.UTC)

@@ -21,7 +21,7 @@ func (q *Queries) EnsureRocket(ctx context.Context, channel string) error {
 }
 
 const getLaunchedRocket = `-- name: GetLaunchedRocket :one
-SELECT channel, status, type, speed, mission, explosion_reason, launched_at, updated_at, last_applied, pending FROM rockets WHERE channel = $1 AND status <> 'AWAITING_LAUNCH'
+SELECT channel, status, type, speed, mission, explosion_reason, launched_at, updated_at, last_applied FROM rockets WHERE channel = $1 AND status <> 'AWAITING_LAUNCH'
 `
 
 func (q *Queries) GetLaunchedRocket(ctx context.Context, channel string) (Rocket, error) {
@@ -37,13 +37,12 @@ func (q *Queries) GetLaunchedRocket(ctx context.Context, channel string) (Rocket
 		&i.LaunchedAt,
 		&i.UpdatedAt,
 		&i.LastApplied,
-		&i.Pending,
 	)
 	return i, err
 }
 
 const getRocketForUpdate = `-- name: GetRocketForUpdate :one
-SELECT channel, status, type, speed, mission, explosion_reason, launched_at, updated_at, last_applied, pending FROM rockets WHERE channel = $1 FOR UPDATE
+SELECT channel, status, type, speed, mission, explosion_reason, launched_at, updated_at, last_applied FROM rockets WHERE channel = $1 FOR UPDATE
 `
 
 func (q *Queries) GetRocketForUpdate(ctx context.Context, channel string) (Rocket, error) {
@@ -59,13 +58,12 @@ func (q *Queries) GetRocketForUpdate(ctx context.Context, channel string) (Rocke
 		&i.LaunchedAt,
 		&i.UpdatedAt,
 		&i.LastApplied,
-		&i.Pending,
 	)
 	return i, err
 }
 
 const listLaunchedRockets = `-- name: ListLaunchedRockets :many
-SELECT channel, status, type, speed, mission, explosion_reason, launched_at, updated_at, last_applied, pending FROM rockets
+SELECT channel, status, type, speed, mission, explosion_reason, launched_at, updated_at, last_applied FROM rockets
 WHERE status <> 'AWAITING_LAUNCH'
 ORDER BY
     CASE WHEN $1::text = 'channel'    AND $2::text = 'asc'  THEN channel     END ASC,
@@ -107,7 +105,6 @@ func (q *Queries) ListLaunchedRockets(ctx context.Context, arg ListLaunchedRocke
 			&i.LaunchedAt,
 			&i.UpdatedAt,
 			&i.LastApplied,
-			&i.Pending,
 		); err != nil {
 			return nil, err
 		}
@@ -128,8 +125,7 @@ SET status = $2,
     explosion_reason = $6,
     launched_at = $7,
     updated_at = $8,
-    last_applied = $9,
-    pending = $10
+    last_applied = $9
 WHERE channel = $1
 `
 
@@ -143,7 +139,6 @@ type SaveRocketParams struct {
 	LaunchedAt      pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 	LastApplied     int64
-	Pending         []byte
 }
 
 func (q *Queries) SaveRocket(ctx context.Context, arg SaveRocketParams) error {
@@ -157,7 +152,6 @@ func (q *Queries) SaveRocket(ctx context.Context, arg SaveRocketParams) error {
 		arg.LaunchedAt,
 		arg.UpdatedAt,
 		arg.LastApplied,
-		arg.Pending,
 	)
 	return err
 }

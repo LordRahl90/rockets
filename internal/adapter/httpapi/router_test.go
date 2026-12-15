@@ -34,6 +34,12 @@ type fakeQueries struct {
 	err       error
 	gotOpts   app.ListOptions
 	gotGet    rocket.Channel
+	messages  []app.MessageRecord
+}
+
+func (f *fakeQueries) Messages(_ context.Context, ch rocket.Channel) ([]app.MessageRecord, error) {
+	f.gotGet = ch
+	return f.messages, f.err
 }
 
 func (f *fakeQueries) Get(_ context.Context, ch rocket.Channel) (rocket.Snapshot, error) {
@@ -283,6 +289,61 @@ func TestGetRocketErrors(t *testing.T) {
 			}
 			if got := decodeBody[map[string]string](t, rec); got["error"] == "" {
 				t.Error("error message is empty")
+			}
+		})
+	}
+}
+
+func TestListRocketMessages(t *testing.T) {
+	received := time.Date(2026, 12, 13, 6, 42, 27, 0, time.UTC)
+	event := rocket.SpeedIncreased{
+		Metadata: rocket.Metadata{Channel: channel, Number: 2, Time: received.Add(-time.Second)},
+		By:       3000,
+	}
+	q := &fakeQueries{messages: []app.MessageRecord{
+		{Event: event, State: app.MessageApplied, ReceivedAt: received, ProcessedAt: received},
+		{Event: rocket.MissionChanged{Metadata: rocket.Metadata{Channel: channel, Number: 4, Time: received}, NewMission: "SHUTTLE_MIR"}, State: app.MessagePending, ReceivedAt: received},
+	}}
+	rec := serve(t, nil, q, http.MethodGet, "/rockets/"+channel+"/messages", "")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body)
+	}
+	got := decodeBody[[]map[string]any](t, rec)
+	if len(got) != 2 {
+		t.Fatalf("got %d messages, want 2: %s", len(got), rec.Body)
+	}
+	first, second := got[0], got[1]
+	if first["messageNumber"] != 2.0 || first["messageType"] != "RocketSpeedIncreased" || first["state"] != "applied" {
+		t.Errorf("first message = %v", first)
+	}
+	if payload, ok := first["message"].(map[string]any); !ok || payload["by"] != 3000.0 {
+		t.Errorf("first message payload = %v, want by 3000", first["message"])
+	}
+	if _, ok := first["processedAt"]; !ok {
+		t.Error("applied message has no processedAt")
+	}
+	if _, ok := second["processedAt"]; ok || second["state"] != "pending" {
+		t.Errorf("pending message = %v, want state pending without processedAt", second)
+	}
+}
+
+func TestListRocketMessagesErrors(t *testing.T) {
+	tests := []struct {
+		name   string
+		target string
+		err    error
+		want   int
+	}{
+		{"invalid channel", "/rockets/not-a-uuid/messages", nil, http.StatusBadRequest},
+		{"unknown rocket", "/rockets/" + channel + "/messages", app.ErrNotFound, http.StatusNotFound},
+		{"store failure", "/rockets/" + channel + "/messages", errors.New("database down"), http.StatusServiceUnavailable},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := serve(t, nil, &fakeQueries{err: tt.err}, http.MethodGet, tt.target, "")
+			if rec.Code != tt.want {
+				t.Errorf("status = %d, want %d; body %s", rec.Code, tt.want, rec.Body)
 			}
 		})
 	}

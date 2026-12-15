@@ -18,5 +18,15 @@ type Rocket struct {
 	LaunchedAt      pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 	LastApplied     int64
-	Pending         []byte
+}
+
+type RocketMessage struct {
+	Channel       string
+	MessageNumber int64
+	MessageType   string
+	MessageTime   pgtype.Timestamptz
+	Payload       []byte
+	State         string
+	ReceivedAt    pgtype.Timestamptz
+	ProcessedAt   pgtype.Timestamptz
 }
