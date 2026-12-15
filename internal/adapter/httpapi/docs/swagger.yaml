@@ -6,6 +6,15 @@ definitions:
         example: 'invalid message: missing metadata'
         type: string
     type: object
+  rockets.HealthResponse:
+    properties:
+      status:
+        enum:
+        - ok
+        - unavailable
+        example: ok
+        type: string
+    type: object
   rockets.MessageMetadata:
     properties:
       channel:
@@ -157,6 +166,22 @@ info:
   title: Rockets API
   version: "1.0"
 paths:
+  /healthz:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/rockets.HealthResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/rockets.HealthResponse'
+      summary: Check that the service can reach its database
+      tags:
+      - health
   /messages:
     post:
       consumes:
@@ -192,9 +217,12 @@ paths:
       - messages
   /rockets:
     get:
+      description: 'Returns every launched rocket; rockets still awaiting launch are
+        hidden. The list can be sorted but not filtered: sort by channel, type, speed,
+        mission, status or launchedAt, ascending or descending.'
       parameters:
       - default: channel
-        description: Sort field
+        description: 'Field to sort by: channel, type, speed, mission, status or launchedAt'
         enum:
         - channel
         - type
@@ -206,7 +234,7 @@ paths:
         name: sort
         type: string
       - default: asc
-        description: Sort order
+        description: 'Sort direction: asc or desc'
         enum:
         - asc
         - desc
