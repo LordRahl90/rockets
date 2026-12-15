@@ -70,7 +70,12 @@ Example message page (`GET /rockets/{channel}/messages?limit=2`):
 
 ```json
 {
-  "metadata": { "page": 1, "pageSize": 2, "totalRecords": 2091, "totalPages": 1046 },
+  "metadata": {
+    "page": 1, 
+    "pageSize": 2, 
+    "totalRecords": 2091,
+    "totalPages": 1046
+  },
   "data": [
     {
       "messageNumber": 1,
@@ -198,8 +203,7 @@ allowed. A disallowed event (e.g. a speed change after an explosion) is logged a
 
 Both are written in the same transaction, so they never disagree: replaying a rocket's `rocket_messages` in
 message-number order through `rocket.New` and `Record` rebuilds its `rockets` row exactly (a test checks this after
-shuffled, duplicated delivery). Messages applied before migration `00002` were not kept, so for rockets that existed
-then, the history only starts at the messages that were still pending.
+shuffled, duplicated delivery).
 
 **Concurrency.** Each message is handled synchronously in one short transaction: create the rocket row if missing,
 lock it with `SELECT … FOR UPDATE`, restore the aggregate, record the event, save. Messages for the same rocket
