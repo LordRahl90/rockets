@@ -18,136 +18,6 @@ import (
 
 var baseTime = time.Date(2026, time.December, 1, 10, 0, 0, 0, time.UTC)
 
-func metaAt(channel rocket.Channel, number rocket.MessageNumber, offset time.Duration) rocket.Metadata {
-	return rocket.Metadata{Channel: channel, Number: number, Time: baseTime.Add(offset)}
-}
-
-func meta(channel rocket.Channel, number rocket.MessageNumber) rocket.Metadata {
-	return metaAt(channel, number, time.Duration(number)*time.Second)
-}
-
-func launched(
-	channel rocket.Channel,
-	number rocket.MessageNumber,
-	rocketType string,
-	speed rocket.Speed,
-	mission string,
-) rocket.Event {
-	return rocket.Launched{
-		Metadata:    meta(channel, number),
-		Type:        rocket.RocketType(rocketType),
-		LaunchSpeed: speed,
-		Mission:     rocket.Mission(mission),
-	}
-}
-
-func increased(channel rocket.Channel, number rocket.MessageNumber, by rocket.Speed) rocket.Event {
-	return rocket.SpeedIncreased{Metadata: meta(channel, number), By: by}
-}
-
-func decreased(channel rocket.Channel, number rocket.MessageNumber, by rocket.Speed) rocket.Event {
-	return rocket.SpeedDecreased{Metadata: meta(channel, number), By: by}
-}
-
-func missionChanged(channel rocket.Channel, number rocket.MessageNumber, mission string) rocket.Event {
-	return rocket.MissionChanged{Metadata: meta(channel, number), NewMission: rocket.Mission(mission)}
-}
-
-func exploded(channel rocket.Channel, number rocket.MessageNumber, reason string) rocket.Event {
-	return rocket.Exploded{Metadata: meta(channel, number), Reason: rocket.ExplosionReason(reason)}
-}
-
-func flight(channel rocket.Channel) []rocket.Event {
-	return []rocket.Event{
-		launched(channel, 1, "Falcon-9", 500, "ARTEMIS"),
-		increased(channel, 2, 3000),
-		decreased(channel, 3, 1200),
-		missionChanged(channel, 4, "SHUTTLE_MIR"),
-		increased(channel, 5, 700),
-		exploded(channel, 6, "PRESSURE_VESSEL_FAILURE"),
-		increased(channel, 7, 100),
-	}
-}
-
-func flownSnapshot(channel rocket.Channel) rocket.Snapshot {
-	return rocket.Snapshot{
-		Channel:         channel,
-		Status:          rocket.StatusExploded,
-		Type:            "Falcon-9",
-		Speed:           3000,
-		Mission:         "SHUTTLE_MIR",
-		ExplosionReason: "PRESSURE_VESSEL_FAILURE",
-		LaunchedAt:      meta(channel, 1).Time,
-		UpdatedAt:       meta(channel, 6).Time,
-		LastApplied:     7,
-	}
-}
-
-func record(t *testing.T, s *Store, e rocket.Event) {
-	t.Helper()
-	err := s.Update(t.Context(), e.Meta().Channel, func(r *rocket.Rocket) (rocket.Result, error) {
-		return r.Record(e)
-	})
-	require.NoErrorf(t, err, "record message %d", e.Meta().Number)
-}
-
-func recordAll(t *testing.T, s *Store, events []rocket.Event) {
-	t.Helper()
-	for _, e := range events {
-		record(t, s, e)
-	}
-}
-
-func recordNumbers(t *testing.T, s *Store, events []rocket.Event, numbers []rocket.MessageNumber) {
-	t.Helper()
-	for _, n := range numbers {
-		record(t, s, events[n-1])
-	}
-}
-
-func get(t *testing.T, s *Store, channel rocket.Channel) rocket.Snapshot {
-	t.Helper()
-	snapshot, err := s.Get(t.Context(), channel)
-	require.NoError(t, err)
-	return snapshot
-}
-
-func messages(t *testing.T, s *Store, channel rocket.Channel) []usecase.MessageRecord {
-	t.Helper()
-	page, err := s.Messages(t.Context(), channel, usecase.Page{Number: 1, Size: usecase.MaxPageSize})
-	require.NoError(t, err)
-	require.LessOrEqual(t, page.TotalRecords, int64(usecase.MaxPageSize), "messages must fit on one page")
-	return page.Records
-}
-
-func assertPendingTimes(t *testing.T, records []usecase.MessageRecord) {
-	t.Helper()
-	for _, r := range records {
-		n := r.Event.Meta().Number
-		assert.NotZerof(t, r.ReceivedAt, "message %d: receivedAt", n)
-		assert.Zerof(t, r.ProcessedAt, "message %d: processedAt", n)
-	}
-}
-
-func assertProcessedTimes(t *testing.T, records []usecase.MessageRecord) {
-	t.Helper()
-	for _, r := range records {
-		n := r.Event.Meta().Number
-		assert.NotZerof(t, r.ReceivedAt, "message %d: receivedAt", n)
-		assert.NotZerof(t, r.ProcessedAt, "message %d: processedAt", n)
-		assert.Falsef(t, r.ProcessedAt.Before(r.ReceivedAt), "message %d: processedAt before receivedAt", n)
-	}
-}
-
-func withoutTimes(records []usecase.MessageRecord) []usecase.MessageRecord {
-	out := make([]usecase.MessageRecord, 0, len(records))
-	for _, r := range records {
-		r.ReceivedAt, r.ProcessedAt = time.Time{}, time.Time{}
-		out = append(out, r)
-	}
-	return out
-}
-
 func TestUpdateConcurrentSerializes(t *testing.T) {
 	s := newTestStore(t)
 	channel := rocket.Channel("193270a9-c9cf-404a-8f83-838e71d9ae67")
@@ -666,4 +536,134 @@ func TestPing(t *testing.T) {
 	require.NoError(t, err)
 	pool.Close()
 	require.Error(t, NewStore(pool).Ping(t.Context()))
+}
+
+func record(t *testing.T, s *Store, e rocket.Event) {
+	t.Helper()
+	err := s.Update(t.Context(), e.Meta().Channel, func(r *rocket.Rocket) (rocket.Result, error) {
+		return r.Record(e)
+	})
+	require.NoErrorf(t, err, "record message %d", e.Meta().Number)
+}
+
+func launched(
+	channel rocket.Channel,
+	number rocket.MessageNumber,
+	rocketType string,
+	speed rocket.Speed,
+	mission string,
+) rocket.Event {
+	return rocket.Launched{
+		Metadata:    meta(channel, number),
+		Type:        rocket.RocketType(rocketType),
+		LaunchSpeed: speed,
+		Mission:     rocket.Mission(mission),
+	}
+}
+
+func increased(channel rocket.Channel, number rocket.MessageNumber, by rocket.Speed) rocket.Event {
+	return rocket.SpeedIncreased{Metadata: meta(channel, number), By: by}
+}
+
+func meta(channel rocket.Channel, number rocket.MessageNumber) rocket.Metadata {
+	return metaAt(channel, number, time.Duration(number)*time.Second)
+}
+
+func get(t *testing.T, s *Store, channel rocket.Channel) rocket.Snapshot {
+	t.Helper()
+	snapshot, err := s.Get(t.Context(), channel)
+	require.NoError(t, err)
+	return snapshot
+}
+
+func flight(channel rocket.Channel) []rocket.Event {
+	return []rocket.Event{
+		launched(channel, 1, "Falcon-9", 500, "ARTEMIS"),
+		increased(channel, 2, 3000),
+		decreased(channel, 3, 1200),
+		missionChanged(channel, 4, "SHUTTLE_MIR"),
+		increased(channel, 5, 700),
+		exploded(channel, 6, "PRESSURE_VESSEL_FAILURE"),
+		increased(channel, 7, 100),
+	}
+}
+
+func flownSnapshot(channel rocket.Channel) rocket.Snapshot {
+	return rocket.Snapshot{
+		Channel:         channel,
+		Status:          rocket.StatusExploded,
+		Type:            "Falcon-9",
+		Speed:           3000,
+		Mission:         "SHUTTLE_MIR",
+		ExplosionReason: "PRESSURE_VESSEL_FAILURE",
+		LaunchedAt:      meta(channel, 1).Time,
+		UpdatedAt:       meta(channel, 6).Time,
+		LastApplied:     7,
+	}
+}
+
+func recordNumbers(t *testing.T, s *Store, events []rocket.Event, numbers []rocket.MessageNumber) {
+	t.Helper()
+	for _, n := range numbers {
+		record(t, s, events[n-1])
+	}
+}
+
+func decreased(channel rocket.Channel, number rocket.MessageNumber, by rocket.Speed) rocket.Event {
+	return rocket.SpeedDecreased{Metadata: meta(channel, number), By: by}
+}
+
+func missionChanged(channel rocket.Channel, number rocket.MessageNumber, mission string) rocket.Event {
+	return rocket.MissionChanged{Metadata: meta(channel, number), NewMission: rocket.Mission(mission)}
+}
+
+func exploded(channel rocket.Channel, number rocket.MessageNumber, reason string) rocket.Event {
+	return rocket.Exploded{Metadata: meta(channel, number), Reason: rocket.ExplosionReason(reason)}
+}
+
+func recordAll(t *testing.T, s *Store, events []rocket.Event) {
+	t.Helper()
+	for _, e := range events {
+		record(t, s, e)
+	}
+}
+
+func metaAt(channel rocket.Channel, number rocket.MessageNumber, offset time.Duration) rocket.Metadata {
+	return rocket.Metadata{Channel: channel, Number: number, Time: baseTime.Add(offset)}
+}
+
+func messages(t *testing.T, s *Store, channel rocket.Channel) []usecase.MessageRecord {
+	t.Helper()
+	page, err := s.Messages(t.Context(), channel, usecase.Page{Number: 1, Size: usecase.MaxPageSize})
+	require.NoError(t, err)
+	require.LessOrEqual(t, page.TotalRecords, int64(usecase.MaxPageSize), "messages must fit on one page")
+	return page.Records
+}
+
+func assertPendingTimes(t *testing.T, records []usecase.MessageRecord) {
+	t.Helper()
+	for _, r := range records {
+		n := r.Event.Meta().Number
+		assert.NotZerof(t, r.ReceivedAt, "message %d: receivedAt", n)
+		assert.Zerof(t, r.ProcessedAt, "message %d: processedAt", n)
+	}
+}
+
+func withoutTimes(records []usecase.MessageRecord) []usecase.MessageRecord {
+	out := make([]usecase.MessageRecord, 0, len(records))
+	for _, r := range records {
+		r.ReceivedAt, r.ProcessedAt = time.Time{}, time.Time{}
+		out = append(out, r)
+	}
+	return out
+}
+
+func assertProcessedTimes(t *testing.T, records []usecase.MessageRecord) {
+	t.Helper()
+	for _, r := range records {
+		n := r.Event.Meta().Number
+		assert.NotZerof(t, r.ReceivedAt, "message %d: receivedAt", n)
+		assert.NotZerof(t, r.ProcessedAt, "message %d: processedAt", n)
+		assert.Falsef(t, r.ProcessedAt.Before(r.ReceivedAt), "message %d: processedAt before receivedAt", n)
+	}
 }

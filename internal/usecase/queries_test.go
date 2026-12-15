@@ -13,51 +13,6 @@ import (
 
 const channelC rocket.Channel = "0e9e9df5-38fd-52e2-916f-c858b9eb4ea5"
 
-type fakeReader struct {
-	snapshots map[rocket.Channel]rocket.Snapshot
-	list      []rocket.Snapshot
-	messages  []MessageRecord
-	gotPage   Page
-	err       error
-	gotOpts   ListOptions
-}
-
-func (r *fakeReader) Messages(_ context.Context, _ rocket.Channel, page Page) (MessagePage, error) {
-	r.gotPage = page
-	return MessagePage{Records: r.messages, Page: page, TotalRecords: int64(len(r.messages))}, nil
-}
-
-func (r *fakeReader) Get(_ context.Context, channel rocket.Channel) (rocket.Snapshot, error) {
-	if r.err != nil {
-		return rocket.Snapshot{}, r.err
-	}
-	s, ok := r.snapshots[channel]
-	if !ok {
-		return rocket.Snapshot{}, ErrNotFound
-	}
-	return s, nil
-}
-
-func (r *fakeReader) List(_ context.Context, opts ListOptions) ([]rocket.Snapshot, error) {
-	r.gotOpts = opts
-	if r.err != nil {
-		return nil, r.err
-	}
-	return r.list, nil
-}
-
-func snapshot(channel rocket.Channel, status rocket.Status) rocket.Snapshot {
-	return rocket.Snapshot{Channel: channel, Status: status, Type: "Thor-Agena", Mission: "SKYLAB", Speed: 500}
-}
-
-func readerWith(snapshots ...rocket.Snapshot) *fakeReader {
-	r := &fakeReader{snapshots: map[rocket.Channel]rocket.Snapshot{}}
-	for _, s := range snapshots {
-		r.snapshots[s.Channel] = s
-	}
-	return r
-}
-
 func TestQueriesGet(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -521,4 +476,49 @@ func TestParseSortOrderInvalid(t *testing.T) {
 			assert.Empty(t, got)
 		})
 	}
+}
+
+type fakeReader struct {
+	snapshots map[rocket.Channel]rocket.Snapshot
+	list      []rocket.Snapshot
+	messages  []MessageRecord
+	gotPage   Page
+	err       error
+	gotOpts   ListOptions
+}
+
+func (r *fakeReader) Messages(_ context.Context, _ rocket.Channel, page Page) (MessagePage, error) {
+	r.gotPage = page
+	return MessagePage{Records: r.messages, Page: page, TotalRecords: int64(len(r.messages))}, nil
+}
+
+func (r *fakeReader) Get(_ context.Context, channel rocket.Channel) (rocket.Snapshot, error) {
+	if r.err != nil {
+		return rocket.Snapshot{}, r.err
+	}
+	s, ok := r.snapshots[channel]
+	if !ok {
+		return rocket.Snapshot{}, ErrNotFound
+	}
+	return s, nil
+}
+
+func (r *fakeReader) List(_ context.Context, opts ListOptions) ([]rocket.Snapshot, error) {
+	r.gotOpts = opts
+	if r.err != nil {
+		return nil, r.err
+	}
+	return r.list, nil
+}
+
+func readerWith(snapshots ...rocket.Snapshot) *fakeReader {
+	r := &fakeReader{snapshots: map[rocket.Channel]rocket.Snapshot{}}
+	for _, s := range snapshots {
+		r.snapshots[s.Channel] = s
+	}
+	return r
+}
+
+func snapshot(channel rocket.Channel, status rocket.Status) rocket.Snapshot {
+	return rocket.Snapshot{Channel: channel, Status: status, Type: "Thor-Agena", Mission: "SKYLAB", Speed: 500}
 }

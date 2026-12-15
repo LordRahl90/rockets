@@ -31,103 +31,6 @@ var (
 	receivedAt = time.Date(2026, 12, 13, 6, 42, 27, 0, time.UTC)
 )
 
-type fakeReceiver struct {
-	outcome  rocket.Outcome
-	err      error
-	received []rocket.Event
-}
-
-func (f *fakeReceiver) Receive(_ context.Context, e rocket.Event) (rocket.Outcome, error) {
-	f.received = append(f.received, e)
-	return f.outcome, f.err
-}
-
-type fakeHealth struct {
-	err error
-}
-
-func (f *fakeHealth) Ping(context.Context) error {
-	return f.err
-}
-
-type fakeQueries struct {
-	snapshot  rocket.Snapshot
-	snapshots []rocket.Snapshot
-	err       error
-	gotOpts   usecase.ListOptions
-	gotGet    rocket.Channel
-	messages  []usecase.MessageRecord
-	total     int64
-	gotPage   usecase.Page
-}
-
-func (f *fakeQueries) Messages(_ context.Context, ch rocket.Channel, page usecase.Page) (usecase.MessagePage, error) {
-	f.gotGet = ch
-	f.gotPage = page
-	return usecase.MessagePage{Records: f.messages, Page: page, TotalRecords: f.total}, f.err
-}
-
-func (f *fakeQueries) Get(_ context.Context, ch rocket.Channel) (rocket.Snapshot, error) {
-	f.gotGet = ch
-	return f.snapshot, f.err
-}
-
-func (f *fakeQueries) List(_ context.Context, opts usecase.ListOptions) ([]rocket.Snapshot, error) {
-	f.gotOpts = opts
-	return f.snapshots, f.err
-}
-
-func serve(t *testing.T, r *fakeReceiver, q *fakeQueries, method, target, body string) *httptest.ResponseRecorder {
-	t.Helper()
-	if r == nil {
-		r = &fakeReceiver{}
-	}
-	if q == nil {
-		q = &fakeQueries{}
-	}
-	req := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	NewRouter(r, q, &fakeHealth{}).ServeHTTP(rec, req)
-	return rec
-}
-
-func message(kind, payload string) string {
-	return `{"metadata":{"channel":"` + channel + `","messageNumber":1,"messageType":"` + kind +
-		`","messageTime":"2026-12-13T06:42:25.654021466Z"},"message":` + payload + `}`
-}
-
-func sent() rocket.Metadata {
-	return rocket.Metadata{Channel: channel, Number: 1, Time: sentAt}
-}
-
-func inFlight() rocket.Snapshot {
-	return rocket.Snapshot{
-		Channel:     channel,
-		Status:      rocket.StatusInFlight,
-		Type:        "Thor-Agena",
-		Speed:       5500,
-		Mission:     "SKYLAB",
-		LaunchedAt:  launchedAt,
-		UpdatedAt:   updatedAt,
-		LastApplied: 2,
-	}
-}
-
-func exploded() rocket.Snapshot {
-	return rocket.Snapshot{
-		Channel:         explodedChannel,
-		Status:          rocket.StatusExploded,
-		Type:            "Thor-Agena",
-		Speed:           5500,
-		Mission:         "SKYLAB",
-		ExplosionReason: "PRESSURE_VESSEL_FAILURE",
-		LaunchedAt:      launchedAt,
-		UpdatedAt:       updatedAt,
-		LastApplied:     2,
-	}
-}
-
 func TestReceiveMessageAccepted(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -702,4 +605,101 @@ func TestAPISpec(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &spec))
 	assert.Equal(t, want, slices.Sorted(maps.Keys(spec.Paths)))
+}
+
+type fakeReceiver struct {
+	outcome  rocket.Outcome
+	err      error
+	received []rocket.Event
+}
+
+func (f *fakeReceiver) Receive(_ context.Context, e rocket.Event) (rocket.Outcome, error) {
+	f.received = append(f.received, e)
+	return f.outcome, f.err
+}
+
+func message(kind, payload string) string {
+	return `{"metadata":{"channel":"` + channel + `","messageNumber":1,"messageType":"` + kind +
+		`","messageTime":"2026-12-13T06:42:25.654021466Z"},"message":` + payload + `}`
+}
+
+func sent() rocket.Metadata {
+	return rocket.Metadata{Channel: channel, Number: 1, Time: sentAt}
+}
+
+func serve(t *testing.T, r *fakeReceiver, q *fakeQueries, method, target, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	if r == nil {
+		r = &fakeReceiver{}
+	}
+	if q == nil {
+		q = &fakeQueries{}
+	}
+	req := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	NewRouter(r, q, &fakeHealth{}).ServeHTTP(rec, req)
+	return rec
+}
+
+type fakeQueries struct {
+	snapshot  rocket.Snapshot
+	snapshots []rocket.Snapshot
+	err       error
+	gotOpts   usecase.ListOptions
+	gotGet    rocket.Channel
+	messages  []usecase.MessageRecord
+	total     int64
+	gotPage   usecase.Page
+}
+
+func (f *fakeQueries) Messages(_ context.Context, ch rocket.Channel, page usecase.Page) (usecase.MessagePage, error) {
+	f.gotGet = ch
+	f.gotPage = page
+	return usecase.MessagePage{Records: f.messages, Page: page, TotalRecords: f.total}, f.err
+}
+
+func (f *fakeQueries) Get(_ context.Context, ch rocket.Channel) (rocket.Snapshot, error) {
+	f.gotGet = ch
+	return f.snapshot, f.err
+}
+
+func (f *fakeQueries) List(_ context.Context, opts usecase.ListOptions) ([]rocket.Snapshot, error) {
+	f.gotOpts = opts
+	return f.snapshots, f.err
+}
+
+func inFlight() rocket.Snapshot {
+	return rocket.Snapshot{
+		Channel:     channel,
+		Status:      rocket.StatusInFlight,
+		Type:        "Thor-Agena",
+		Speed:       5500,
+		Mission:     "SKYLAB",
+		LaunchedAt:  launchedAt,
+		UpdatedAt:   updatedAt,
+		LastApplied: 2,
+	}
+}
+
+func exploded() rocket.Snapshot {
+	return rocket.Snapshot{
+		Channel:         explodedChannel,
+		Status:          rocket.StatusExploded,
+		Type:            "Thor-Agena",
+		Speed:           5500,
+		Mission:         "SKYLAB",
+		ExplosionReason: "PRESSURE_VESSEL_FAILURE",
+		LaunchedAt:      launchedAt,
+		UpdatedAt:       updatedAt,
+		LastApplied:     2,
+	}
+}
+
+type fakeHealth struct {
+	err error
+}
+
+func (f *fakeHealth) Ping(context.Context) error {
+	return f.err
 }

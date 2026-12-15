@@ -7,39 +7,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func awaitingRocket() *Rocket {
-	return New(channelA)
-}
-
-func flyingRocket() *Rocket {
-	return &Rocket{
-		channel:     channelA,
-		status:      StatusInFlight,
-		rocketType:  "Falcon-9",
-		speed:       1000,
-		mission:     "ARTEMIS",
-		launchedAt:  meta(channelA, 1).Time,
-		updatedAt:   meta(channelA, 1).Time,
-		lastApplied: 1,
-		pending:     map[MessageNumber]Event{},
-	}
-}
-
-func explodedRocket() *Rocket {
-	return &Rocket{
-		channel:     channelA,
-		status:      StatusExploded,
-		rocketType:  "Falcon-9",
-		speed:       1000,
-		mission:     "ARTEMIS",
-		reason:      "PRESSURE_VESSEL_FAILURE",
-		launchedAt:  meta(channelA, 1).Time,
-		updatedAt:   meta(channelA, 2).Time,
-		lastApplied: 2,
-		pending:     map[MessageNumber]Event{},
-	}
-}
-
 func TestAllowedTransitions(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -360,5 +327,38 @@ func TestIgnoredTransitions(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 			assert.Equal(t, tt.wantRocket, tt.rocket)
 		})
+	}
+}
+
+func awaitingRocket() *Rocket {
+	return New(channelA)
+}
+
+func flyingRocket() *Rocket {
+	return &Rocket{
+		channel:     channelA,
+		status:      StatusInFlight,
+		rocketType:  "Falcon-9",
+		speed:       1000,
+		mission:     "ARTEMIS",
+		launchedAt:  meta(channelA, 1).Time,
+		updatedAt:   meta(channelA, 1).Time,
+		lastApplied: 1,
+		pending:     map[MessageNumber]Event{},
+	}
+}
+
+func explodedRocket() *Rocket {
+	return &Rocket{
+		channel:     channelA,
+		status:      StatusExploded,
+		rocketType:  "Falcon-9",
+		speed:       1000,
+		mission:     "ARTEMIS",
+		reason:      "PRESSURE_VESSEL_FAILURE",
+		launchedAt:  meta(channelA, 1).Time,
+		updatedAt:   meta(channelA, 2).Time,
+		lastApplied: 2,
+		pending:     map[MessageNumber]Event{},
 	}
 }

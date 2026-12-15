@@ -10,24 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type migrationState struct {
-	Version int64
-	State   goose.State
-}
-
-type messageRow struct {
-	Number int64
-	Kind   string
-	State  string
-}
-
-func version(t *testing.T) int64 {
-	t.Helper()
-	got, err := migrations.Version(t.Context(), testDB)
-	require.NoError(t, err)
-	return got
-}
-
 func TestMigrationsUpDownUp(t *testing.T) {
 	newTestStore(t)
 	ctx := t.Context()
@@ -100,4 +82,22 @@ func TestMigrationMovesPendingMessages(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "2,3", numbers)
 	require.NoError(t, migrations.Up(ctx, testDB))
+}
+
+func version(t *testing.T) int64 {
+	t.Helper()
+	got, err := migrations.Version(t.Context(), testDB)
+	require.NoError(t, err)
+	return got
+}
+
+type migrationState struct {
+	Version int64
+	State   goose.State
+}
+
+type messageRow struct {
+	Number int64
+	Kind   string
+	State  string
 }

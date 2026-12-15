@@ -19,13 +19,6 @@ const (
 	explodedSample       = `{"metadata":{"channel":"0e9e9df5-38fd-52e2-916f-c858b9eb4ea5","messageNumber":4,"messageType":"RocketExploded","messageTime":"2026-12-13T06:42:27.012345678Z"},"message":{"reason":"PRESSURE_VESSEL_FAILURE"}}`
 )
 
-func sampleMeta(t *testing.T, channel string, number uint64, at string) rocket.Metadata {
-	t.Helper()
-	ts, err := time.Parse(time.RFC3339Nano, at)
-	require.NoError(t, err)
-	return rocket.Metadata{Channel: rocket.Channel(channel), Number: rocket.MessageNumber(number), Time: ts}
-}
-
 func TestDecodeSamples(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -272,4 +265,11 @@ func TestDecodeErrorKeepsDomainCause(t *testing.T) {
 	got, err := Decode([]byte(strings.Replace(speedDecreasedSample, `{"by":1500}`, `{"by":-1500}`, 1)))
 	require.ErrorIs(t, err, rocket.ErrInvalidSpeed)
 	assert.Nil(t, got)
+}
+
+func sampleMeta(t *testing.T, channel string, number uint64, at string) rocket.Metadata {
+	t.Helper()
+	ts, err := time.Parse(time.RFC3339Nano, at)
+	require.NoError(t, err)
+	return rocket.Metadata{Channel: rocket.Channel(channel), Number: rocket.MessageNumber(number), Time: ts}
 }

@@ -17,77 +17,7 @@ const (
 	channelB rocket.Channel = "94d2d901-8dbc-5fa1-8b49-7c50972e76a1"
 )
 
-type fakeStore struct {
-	rockets  map[rocket.Channel]*rocket.Rocket
-	err      error
-	override *rocket.Rocket
-}
-
-func newFakeStore() *fakeStore {
-	return &fakeStore{rockets: map[rocket.Channel]*rocket.Rocket{}}
-}
-
-func storeWith(t *testing.T, events []rocket.Event) *fakeStore {
-	t.Helper()
-	s := newFakeStore()
-	for _, e := range events {
-		r := s.rocket(e.Meta().Channel)
-		_, err := r.Record(e)
-		require.NoError(t, err)
-	}
-	return s
-}
-
-func (s *fakeStore) rocket(channel rocket.Channel) *rocket.Rocket {
-	r, ok := s.rockets[channel]
-	if !ok {
-		r = rocket.New(channel)
-		s.rockets[channel] = r
-	}
-	return r
-}
-
-func (s *fakeStore) snapshots() map[rocket.Channel]rocket.Snapshot {
-	out := make(map[rocket.Channel]rocket.Snapshot, len(s.rockets))
-	for channel, r := range s.rockets {
-		out[channel] = r.Snapshot()
-	}
-	return out
-}
-
-func (s *fakeStore) Update(
-	_ context.Context,
-	channel rocket.Channel,
-	fn func(*rocket.Rocket) (rocket.Result, error),
-) error {
-	if s.err != nil {
-		return s.err
-	}
-	if s.override != nil {
-		_, err := fn(s.override)
-		return err
-	}
-	_, err := fn(s.rocket(channel))
-	return err
-}
-
 var start = time.Date(2026, 12, 13, 6, 42, 25, 0, time.UTC)
-
-func metadata(channel rocket.Channel, number rocket.MessageNumber) rocket.Metadata {
-	return rocket.Metadata{Channel: channel, Number: number, Time: start.Add(time.Duration(number) * time.Second)}
-}
-
-func launched(channel rocket.Channel) rocket.Event {
-	return rocket.Launched{Metadata: metadata(channel, 1), Type: "Thor-Agena", LaunchSpeed: 500, Mission: "SKYLAB"}
-}
-
-func speedIncreased(channel rocket.Channel, number rocket.MessageNumber, by rocket.Speed) rocket.Event {
-	return rocket.SpeedIncreased{Metadata: metadata(channel, number), By: by}
-}
-
-func exploded(channel rocket.Channel, number rocket.MessageNumber) rocket.Event {
-	return rocket.Exploded{Metadata: metadata(channel, number), Reason: "PRESSURE_VESSEL_FAILURE"}
-}
 
 func TestIngesterReceive(t *testing.T) {
 	tests := []struct {
@@ -246,4 +176,74 @@ func TestIngesterReceivePropagatesRecordError(t *testing.T) {
 	_, err := NewIngester(store).Receive(t.Context(), launched(channelA))
 	require.ErrorIs(t, err, rocket.ErrChannelMismatch)
 	assert.Equal(t, want, store.override.Snapshot())
+}
+
+type fakeStore struct {
+	rockets  map[rocket.Channel]*rocket.Rocket
+	err      error
+	override *rocket.Rocket
+}
+
+func (s *fakeStore) rocket(channel rocket.Channel) *rocket.Rocket {
+	r, ok := s.rockets[channel]
+	if !ok {
+		r = rocket.New(channel)
+		s.rockets[channel] = r
+	}
+	return r
+}
+
+func (s *fakeStore) snapshots() map[rocket.Channel]rocket.Snapshot {
+	out := make(map[rocket.Channel]rocket.Snapshot, len(s.rockets))
+	for channel, r := range s.rockets {
+		out[channel] = r.Snapshot()
+	}
+	return out
+}
+
+func (s *fakeStore) Update(
+	_ context.Context,
+	channel rocket.Channel,
+	fn func(*rocket.Rocket) (rocket.Result, error),
+) error {
+	if s.err != nil {
+		return s.err
+	}
+	if s.override != nil {
+		_, err := fn(s.override)
+		return err
+	}
+	_, err := fn(s.rocket(channel))
+	return err
+}
+
+func storeWith(t *testing.T, events []rocket.Event) *fakeStore {
+	t.Helper()
+	s := newFakeStore()
+	for _, e := range events {
+		r := s.rocket(e.Meta().Channel)
+		_, err := r.Record(e)
+		require.NoError(t, err)
+	}
+	return s
+}
+
+func speedIncreased(channel rocket.Channel, number rocket.MessageNumber, by rocket.Speed) rocket.Event {
+	return rocket.SpeedIncreased{Metadata: metadata(channel, number), By: by}
+}
+
+func launched(channel rocket.Channel) rocket.Event {
+	return rocket.Launched{Metadata: metadata(channel, 1), Type: "Thor-Agena", LaunchSpeed: 500, Mission: "SKYLAB"}
+}
+
+func metadata(channel rocket.Channel, number rocket.MessageNumber) rocket.Metadata {
+	return rocket.Metadata{Channel: channel, Number: number, Time: start.Add(time.Duration(number) * time.Second)}
+}
+
+func exploded(channel rocket.Channel, number rocket.MessageNumber) rocket.Event {
+	return rocket.Exploded{Metadata: metadata(channel, number), Reason: "PRESSURE_VESSEL_FAILURE"}
+}
+
+func newFakeStore() *fakeStore {
+	return &fakeStore{rockets: map[rocket.Channel]*rocket.Rocket{}}
 }
