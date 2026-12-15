@@ -106,12 +106,11 @@ func run() error {
 	return nil
 }
 
-func migrate(ctx context.Context, pool *pgxpool.Pool) error {
+func migrate(ctx context.Context, pool *pgxpool.Pool) (err error) {
 	db := stdlib.OpenDBFromPool(pool)
 	defer func() {
-		if err := db.Close(); err != nil {
-			slog.Error("failed to close database", "error", err)
-			os.Exit(1)
+		if closeErr := db.Close(); closeErr != nil && err == nil {
+			err = fmt.Errorf("close migration connection: %w", closeErr)
 		}
 	}()
 	if err := migrations.Up(ctx, db); err != nil {
