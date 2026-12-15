@@ -108,7 +108,8 @@ func (h handlers) listRocketMessages(c *gin.Context) {
 
 	response, err := newRocketMessagesResponse(result)
 	if err != nil {
-		slog.ErrorContext(c.Request.Context(), "encode rocket message failed", "channel", channel.String(), "error", err)
+		slog.ErrorContext(c.Request.Context(), "encode rocket message failed",
+			"channel", channel.String(), "error", err)
 		c.JSON(http.StatusInternalServerError, errorResponse{Error: "rocket messages could not be encoded"})
 		return
 	}

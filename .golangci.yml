@@ -8,6 +8,7 @@ linters:
     - gocritic
     - misspell
     - revive
+    - testifylint
   settings:
     revive:
       enable-all-rules: false
@@ -45,9 +46,15 @@ linters:
 
 formatters:
   enable:
-    - gofmt
+    - gofumpt
     - gci
+    - golines
   settings:
+    gofumpt:
+      module-path: rockets
+    golines:
+      max-len: 120
+      reformat-tags: false
     gci:
       sections:
         - standard
