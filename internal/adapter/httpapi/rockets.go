@@ -79,11 +79,13 @@ func (h handlers) getRocket(c *gin.Context) {
 // @Summary	List the messages of a launched rocket
 // @Tags		rockets
 // @Produce	json
-// @Param		channel	path		string	true	"Rocket channel"	format(uuid)
-// @Success	200		{array}		rocketMessageResponse
-// @Failure	400		{object}	errorResponse
-// @Failure	404		{object}	errorResponse
-// @Failure	503		{object}	errorResponse
+// @Param		channel		path		string	true	"Rocket channel"	format(uuid)
+// @Param		page		query		int		false	"Page number"		minimum(1)	default(1)
+// @Param		pageSize	query		int		false	"Messages per page"	minimum(1)	maximum(100)	default(100)
+// @Success	200			{object}	rocketMessagesResponse
+// @Failure	400			{object}	errorResponse
+// @Failure	404			{object}	errorResponse
+// @Failure	503			{object}	errorResponse
 // @Router		/rockets/{channel}/messages [get]
 func (h handlers) listRocketMessages(c *gin.Context) {
 	channel, err := rocket.NewChannel(c.Param("channel"))
@@ -91,8 +93,13 @@ func (h handlers) listRocketMessages(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, errorResponse{Error: err.Error()})
 		return
 	}
+	page, err := app.ParsePage(c.Query("page"), c.Query("pageSize"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, errorResponse{Error: err.Error()})
+		return
+	}
 
-	records, err := h.queries.Messages(c.Request.Context(), channel)
+	result, err := h.queries.Messages(c.Request.Context(), channel, page)
 	if errors.Is(err, app.ErrNotFound) {
 		c.JSON(http.StatusNotFound, errorResponse{Error: err.Error()})
 		return
@@ -103,15 +110,11 @@ func (h handlers) listRocketMessages(c *gin.Context) {
 		return
 	}
 
-	messages := make([]rocketMessageResponse, 0, len(records))
-	for _, record := range records {
-		m, err := newRocketMessageResponse(record)
-		if err != nil {
-			slog.ErrorContext(c.Request.Context(), "encode rocket message failed", "channel", channel.String(), "error", err)
-			c.JSON(http.StatusInternalServerError, errorResponse{Error: "rocket messages could not be encoded"})
-			return
-		}
-		messages = append(messages, m)
+	response, err := newRocketMessagesResponse(result)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "encode rocket message failed", "channel", channel.String(), "error", err)
+		c.JSON(http.StatusInternalServerError, errorResponse{Error: "rocket messages could not be encoded"})
+		return
 	}
-	c.JSON(http.StatusOK, messages)
+	c.JSON(http.StatusOK, response)
 }

@@ -11,6 +11,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countRocketMessages = `-- name: CountRocketMessages :one
+SELECT count(*) FROM rocket_messages
+WHERE channel = $1
+`
+
+func (q *Queries) CountRocketMessages(ctx context.Context, channel string) (int64, error) {
+	row := q.db.QueryRow(ctx, countRocketMessages, channel)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const insertPendingMessage = `-- name: InsertPendingMessage :exec
 INSERT INTO rocket_messages (channel, message_number, message_type, message_time, payload, state)
 VALUES ($1, $2, $3, $4, $5, 'pending')
@@ -66,10 +78,17 @@ const listRocketMessages = `-- name: ListRocketMessages :many
 SELECT channel, message_number, message_type, message_time, payload, state, received_at, processed_at FROM rocket_messages
 WHERE channel = $1
 ORDER BY message_number
+LIMIT $3 OFFSET $2
 `
 
-func (q *Queries) ListRocketMessages(ctx context.Context, channel string) ([]RocketMessage, error) {
-	rows, err := q.db.Query(ctx, listRocketMessages, channel)
+type ListRocketMessagesParams struct {
+	Channel    string
+	PageOffset int32
+	PageSize   int32
+}
+
+func (q *Queries) ListRocketMessages(ctx context.Context, arg ListRocketMessagesParams) ([]RocketMessage, error) {
+	rows, err := q.db.Query(ctx, listRocketMessages, arg.Channel, arg.PageOffset, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}

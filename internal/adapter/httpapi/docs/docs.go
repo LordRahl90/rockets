@@ -192,16 +192,30 @@ const docTemplate = `{
                         "name": "channel",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 1,
+                        "description": "Page number",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 100,
+                        "description": "Messages per page",
+                        "name": "pageSize",
+                        "in": "query"
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/httpapi.rocketMessageResponse"
-                            }
+                            "$ref": "#/definitions/httpapi.rocketMessagesResponse"
                         }
                     },
                     "400": {
@@ -293,6 +307,32 @@ const docTemplate = `{
                 }
             }
         },
+        "httpapi.pageMetadata": {
+            "type": "object",
+            "properties": {
+                "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "example": 1
+                },
+                "pageSize": {
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": 1,
+                    "example": 100
+                },
+                "totalPages": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "example": 21
+                },
+                "totalRecords": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "example": 2091
+                }
+            }
+        },
         "httpapi.rocketMessageResponse": {
             "type": "object",
             "properties": {
@@ -337,6 +377,20 @@ const docTemplate = `{
                         "ignored"
                     ],
                     "example": "applied"
+                }
+            }
+        },
+        "httpapi.rocketMessagesResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/httpapi.rocketMessageResponse"
+                    }
+                },
+                "metadata": {
+                    "$ref": "#/definitions/httpapi.pageMetadata"
                 }
             }
         },

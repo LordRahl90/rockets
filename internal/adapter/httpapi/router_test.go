@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -35,11 +36,14 @@ type fakeQueries struct {
 	gotOpts   app.ListOptions
 	gotGet    rocket.Channel
 	messages  []app.MessageRecord
+	total     int64
+	gotPage   app.Page
 }
 
-func (f *fakeQueries) Messages(_ context.Context, ch rocket.Channel) ([]app.MessageRecord, error) {
+func (f *fakeQueries) Messages(_ context.Context, ch rocket.Channel, page app.Page) (app.MessagePage, error) {
 	f.gotGet = ch
-	return f.messages, f.err
+	f.gotPage = page
+	return app.MessagePage{Records: f.messages, Page: page, TotalRecords: f.total}, f.err
 }
 
 func (f *fakeQueries) Get(_ context.Context, ch rocket.Channel) (rocket.Snapshot, error) {
@@ -300,7 +304,7 @@ func TestListRocketMessages(t *testing.T) {
 		Metadata: rocket.Metadata{Channel: channel, Number: 2, Time: received.Add(-time.Second)},
 		By:       3000,
 	}
-	q := &fakeQueries{messages: []app.MessageRecord{
+	q := &fakeQueries{total: 2, messages: []app.MessageRecord{
 		{Event: event, State: app.MessageApplied, ReceivedAt: received, ProcessedAt: received},
 		{Event: rocket.MissionChanged{Metadata: rocket.Metadata{Channel: channel, Number: 4, Time: received}, NewMission: "SHUTTLE_MIR"}, State: app.MessagePending, ReceivedAt: received},
 	}}
@@ -309,7 +313,18 @@ func TestListRocketMessages(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body)
 	}
-	got := decodeBody[[]map[string]any](t, rec)
+	if want := (app.Page{Number: 1, Size: 100}); q.gotPage != want {
+		t.Errorf("queried page %+v, want default %+v", q.gotPage, want)
+	}
+	body := decodeBody[struct {
+		Metadata map[string]any   `json:"metadata"`
+		Data     []map[string]any `json:"data"`
+	}](t, rec)
+	wantMeta := map[string]any{"page": 1.0, "pageSize": 100.0, "totalRecords": 2.0, "totalPages": 1.0}
+	if !reflect.DeepEqual(body.Metadata, wantMeta) {
+		t.Errorf("metadata = %v, want %v", body.Metadata, wantMeta)
+	}
+	got := body.Data
 	if len(got) != 2 {
 		t.Fatalf("got %d messages, want 2: %s", len(got), rec.Body)
 	}
@@ -328,6 +343,26 @@ func TestListRocketMessages(t *testing.T) {
 	}
 }
 
+func TestListRocketMessagesPageParameters(t *testing.T) {
+	q := &fakeQueries{total: 250}
+	rec := serve(t, nil, q, http.MethodGet, "/rockets/"+channel+"/messages?page=3&pageSize=50", "")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body)
+	}
+	if want := (app.Page{Number: 3, Size: 50}); q.gotPage != want {
+		t.Errorf("queried page %+v, want %+v", q.gotPage, want)
+	}
+	body := decodeBody[map[string]any](t, rec)
+	wantMeta := map[string]any{"page": 3.0, "pageSize": 50.0, "totalRecords": 250.0, "totalPages": 5.0}
+	if !reflect.DeepEqual(body["metadata"], wantMeta) {
+		t.Errorf("metadata = %v, want %v", body["metadata"], wantMeta)
+	}
+	if data, ok := body["data"].([]any); !ok || len(data) != 0 {
+		t.Errorf("data = %v, want an empty array", body["data"])
+	}
+}
+
 func TestListRocketMessagesErrors(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -336,6 +371,9 @@ func TestListRocketMessagesErrors(t *testing.T) {
 		want   int
 	}{
 		{"invalid channel", "/rockets/not-a-uuid/messages", nil, http.StatusBadRequest},
+		{"page zero", "/rockets/" + channel + "/messages?page=0", nil, http.StatusBadRequest},
+		{"page size over max", "/rockets/" + channel + "/messages?pageSize=101", nil, http.StatusBadRequest},
+		{"page size not a number", "/rockets/" + channel + "/messages?pageSize=all", nil, http.StatusBadRequest},
 		{"unknown rocket", "/rockets/" + channel + "/messages", app.ErrNotFound, http.StatusNotFound},
 		{"store failure", "/rockets/" + channel + "/messages", errors.New("database down"), http.StatusServiceUnavailable},
 	}

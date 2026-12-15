@@ -48,7 +48,7 @@ To run the API outside Docker against the compose database: `make run`.
 | `POST` | `/messages` | Receive a rocket message. `200 {"outcome": "applied" \| "buffered" \| "duplicate" \| "ignored"}`, `400` invalid message, `413` body over 1 MiB, `503` storage unavailable (the sender retries) |
 | `GET` | `/rockets?sort=<field>&order=<asc\|desc>` | All launched rockets. `sort`: `channel` (default), `type`, `speed`, `mission`, `status`, `launchedAt` |
 | `GET` | `/rockets/{channel}` | One rocket. `404` if unknown or not launched yet |
-| `GET` | `/rockets/{channel}/messages` | Every message received for a launched rocket, in message-number order, with its `state` (`pending`, `applied`, `ignored`), `receivedAt` and `processedAt`. `404` if unknown or not launched yet |
+| `GET` | `/rockets/{channel}/messages?page=<n>&pageSize=<n>` | Messages received for a launched rocket, in message-number order, with their `state` (`pending`, `applied`, `ignored`), `receivedAt` and `processedAt`. Paginated: `page` defaults to 1, `pageSize` defaults to and is capped at 100. `400` for an invalid page, `404` if unknown or not launched yet |
 | `GET` | `/swagger/index.html` | API docs |
 
 Example rocket:
@@ -65,6 +65,37 @@ Example rocket:
   "lastMessageNumber": 2
 }
 ```
+
+Example message page (`GET /rockets/{channel}/messages?pageSize=2`):
+
+```json
+{
+  "metadata": { "page": 1, "pageSize": 2, "totalRecords": 2091, "totalPages": 1046 },
+  "data": [
+    {
+      "messageNumber": 1,
+      "messageType": "RocketLaunched",
+      "messageTime": "2026-12-13T09:25:22.184570505Z",
+      "message": { "type": "New-Shepard", "launchSpeed": 500, "mission": "APOLLO_SOYUZ" },
+      "state": "applied",
+      "receivedAt": "2026-12-13T09:25:22.1853Z",
+      "processedAt": "2026-12-13T09:25:22.1853Z"
+    },
+    {
+      "messageNumber": 2,
+      "messageType": "RocketSpeedIncreased",
+      "messageTime": "2026-12-13T09:25:22.31Z",
+      "message": { "by": 3000 },
+      "state": "applied",
+      "receivedAt": "2026-12-13T09:25:22.3207Z",
+      "processedAt": "2026-12-13T09:25:22.3207Z"
+    }
+  ]
+}
+```
+
+A page past the end returns an empty `data` array with the same metadata. The count and the page are read in one
+read-only transaction, so `totalRecords` matches the page even while messages arrive.
 
 ## Configuration
 

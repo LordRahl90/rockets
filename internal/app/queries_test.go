@@ -16,12 +16,14 @@ type fakeReader struct {
 	snapshots map[rocket.Channel]rocket.Snapshot
 	list      []rocket.Snapshot
 	messages  []app.MessageRecord
+	gotPage   app.Page
 	err       error
 	gotOpts   app.ListOptions
 }
 
-func (r *fakeReader) Messages(_ context.Context, _ rocket.Channel) ([]app.MessageRecord, error) {
-	return r.messages, nil
+func (r *fakeReader) Messages(_ context.Context, _ rocket.Channel, page app.Page) (app.MessagePage, error) {
+	r.gotPage = page
+	return app.MessagePage{Records: r.messages, Page: page, TotalRecords: int64(len(r.messages))}, nil
 }
 
 func (r *fakeReader) Get(_ context.Context, channel rocket.Channel) (rocket.Snapshot, error) {
@@ -101,13 +103,72 @@ func TestQueriesMessages(t *testing.T) {
 	}
 	queries := app.NewQueries(reader)
 
-	got, err := queries.Messages(t.Context(), channelA)
-	if err != nil || len(got) != 1 {
+	page := app.Page{Number: 2, Size: 10}
+	got, err := queries.Messages(t.Context(), channelA, page)
+	if err != nil || len(got.Records) != 1 {
 		t.Fatalf("Messages(launched) = %v, %v; want 1 record", got, err)
 	}
+	if reader.gotPage != page {
+		t.Errorf("reader got page %+v, want %+v", reader.gotPage, page)
+	}
 	for _, ch := range []rocket.Channel{channelB, channelC} {
-		if _, err := queries.Messages(t.Context(), ch); !errors.Is(err, app.ErrNotFound) {
+		if _, err := queries.Messages(t.Context(), ch, page); !errors.Is(err, app.ErrNotFound) {
 			t.Errorf("Messages(%s) err = %v, want ErrNotFound", ch, err)
+		}
+	}
+	for _, bad := range []app.Page{{}, {Number: 1}, {Number: 1, Size: app.MaxPageSize + 1}} {
+		if _, err := queries.Messages(t.Context(), channelA, bad); !errors.Is(err, app.ErrInvalidPage) {
+			t.Errorf("Messages(page %+v) err = %v, want ErrInvalidPage", bad, err)
+		}
+	}
+}
+
+func TestParsePage(t *testing.T) {
+	tests := []struct {
+		name, number, size string
+		want               app.Page
+		wantErr            bool
+	}{
+		{"defaults", "", "", app.Page{Number: 1, Size: 100}, false},
+		{"explicit", "3", "25", app.Page{Number: 3, Size: 25}, false},
+		{"max size", "1", "100", app.Page{Number: 1, Size: 100}, false},
+		{"size over max", "1", "101", app.Page{}, true},
+		{"zero page", "0", "", app.Page{}, true},
+		{"zero size", "", "0", app.Page{}, true},
+		{"negative page", "-1", "", app.Page{}, true},
+		{"not a number", "two", "", app.Page{}, true},
+		{"fraction", "", "10.5", app.Page{}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := app.ParsePage(tt.number, tt.size)
+			if tt.wantErr {
+				if !errors.Is(err, app.ErrInvalidPage) {
+					t.Fatalf("err = %v, want ErrInvalidPage", err)
+				}
+				return
+			}
+			if err != nil || got != tt.want {
+				t.Fatalf("ParsePage(%q, %q) = %+v, %v; want %+v", tt.number, tt.size, got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestMessagePageTotalPages(t *testing.T) {
+	tests := []struct {
+		total, size, want int64
+	}{
+		{0, 100, 0},
+		{1, 100, 1},
+		{100, 100, 1},
+		{101, 100, 2},
+		{2091, 100, 21},
+	}
+	for _, tt := range tests {
+		p := app.MessagePage{Page: app.Page{Number: 1, Size: int(tt.size)}, TotalRecords: tt.total}
+		if got := p.TotalPages(); got != tt.want {
+			t.Errorf("TotalPages(total %d, size %d) = %d, want %d", tt.total, tt.size, got, tt.want)
 		}
 	}
 }

@@ -48,6 +48,26 @@ definitions:
         example: applied
         type: string
     type: object
+  httpapi.pageMetadata:
+    properties:
+      page:
+        example: 1
+        minimum: 1
+        type: integer
+      pageSize:
+        example: 100
+        maximum: 100
+        minimum: 1
+        type: integer
+      totalPages:
+        example: 21
+        minimum: 0
+        type: integer
+      totalRecords:
+        example: 2091
+        minimum: 0
+        type: integer
+    type: object
   httpapi.rocketMessageResponse:
     properties:
       message:
@@ -83,6 +103,15 @@ definitions:
         - ignored
         example: applied
         type: string
+    type: object
+  httpapi.rocketMessagesResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/httpapi.rocketMessageResponse'
+        type: array
+      metadata:
+        $ref: '#/definitions/httpapi.pageMetadata'
     type: object
   httpapi.rocketResponse:
     properties:
@@ -244,15 +273,26 @@ paths:
         name: channel
         required: true
         type: string
+      - default: 1
+        description: Page number
+        in: query
+        minimum: 1
+        name: page
+        type: integer
+      - default: 100
+        description: Messages per page
+        in: query
+        maximum: 100
+        minimum: 1
+        name: pageSize
+        type: integer
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            items:
-              $ref: '#/definitions/httpapi.rocketMessageResponse'
-            type: array
+            $ref: '#/definitions/httpapi.rocketMessagesResponse'
         "400":
           description: Bad Request
           schema:

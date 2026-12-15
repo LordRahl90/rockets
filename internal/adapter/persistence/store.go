@@ -172,25 +172,49 @@ func markProcessed(ctx context.Context, q *sqlcdb.Queries, e rocket.Event, state
 	return nil
 }
 
-func (s *Store) Messages(ctx context.Context, channel rocket.Channel) ([]app.MessageRecord, error) {
-	rows, err := s.queries.ListRocketMessages(ctx, channel.String())
+func (s *Store) Messages(ctx context.Context, channel rocket.Channel, page app.Page) (app.MessagePage, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
-		return nil, fmt.Errorf("list messages of rocket %s: %w", channel, err)
+		return app.MessagePage{}, fmt.Errorf("begin read of rocket %s messages: %w", channel, err)
 	}
-	records := make([]app.MessageRecord, 0, len(rows))
+	defer func() {
+		if err := tx.Rollback(context.WithoutCancel(ctx)); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+			slog.ErrorContext(ctx, "rollback read transaction", "channel", channel, "error", err)
+		}
+	}()
+	q := s.queries.WithTx(tx)
+
+	total, err := q.CountRocketMessages(ctx, channel.String())
+	if err != nil {
+		return app.MessagePage{}, fmt.Errorf("count messages of rocket %s: %w", channel, err)
+	}
+	result := app.MessagePage{Records: []app.MessageRecord{}, Page: page, TotalRecords: total}
+	offset := page.Offset()
+	if offset >= total {
+		return result, nil
+	}
+
+	rows, err := q.ListRocketMessages(ctx, sqlcdb.ListRocketMessagesParams{
+		Channel:    channel.String(),
+		PageOffset: int32(offset),
+		PageSize:   int32(page.Size),
+	})
+	if err != nil {
+		return app.MessagePage{}, fmt.Errorf("list messages of rocket %s: %w", channel, err)
+	}
 	for _, row := range rows {
 		e, err := codec.Decode(row.Payload)
 		if err != nil {
-			return nil, fmt.Errorf("decode message %d of rocket %s: %w", row.MessageNumber, channel, err)
+			return app.MessagePage{}, fmt.Errorf("decode message %d of rocket %s: %w", row.MessageNumber, channel, err)
 		}
-		records = append(records, app.MessageRecord{
+		result.Records = append(result.Records, app.MessageRecord{
 			Event:       e,
 			State:       app.MessageState(row.State),
 			ReceivedAt:  fromTimestamptz(row.ReceivedAt),
 			ProcessedAt: fromTimestamptz(row.ProcessedAt),
 		})
 	}
-	return records, nil
+	return result, nil
 }
 
 func (s *Store) Get(ctx context.Context, channel rocket.Channel) (rocket.Snapshot, error) {

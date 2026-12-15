@@ -24,7 +24,7 @@ type receiver interface {
 type rocketQueries interface {
 	Get(ctx context.Context, channel rocket.Channel) (rocket.Snapshot, error)
 	List(ctx context.Context, opts app.ListOptions) ([]rocket.Snapshot, error)
-	Messages(ctx context.Context, channel rocket.Channel) ([]app.MessageRecord, error)
+	Messages(ctx context.Context, channel rocket.Channel, page app.Page) (app.MessagePage, error)
 }
 
 type handlers struct {
