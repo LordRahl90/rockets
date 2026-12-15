@@ -155,19 +155,19 @@ CI (GitHub Actions) runs `lint`, `test`, `test-shuffle` and `test-race` as separ
 
 ## Design
 
-Hexagonal architecture with a DDD core. Dependencies point inward only: adapters → app → domain.
+Hexagonal architecture with a DDD core. Dependencies point inward only: adapters → usecase → domain.
 
 ```
 cmd/api, cmd/migrate          entry points: config, logging, wiring
 internal/domain/rocket        aggregate, value objects, events, state machine (no infrastructure)
-internal/app                  use cases: Ingester (write), Queries (read)
+internal/usecase              use cases: Ingester (write), Queries (read)
 internal/adapter/codec        message JSON <-> domain events (anti-corruption layer)
 internal/adapter/httpapi      gin handlers, DTOs, Swagger docs
 internal/adapter/persistence  Postgres store (pgx + sqlc), goose migrations
 ```
 
 **Ports are consumer-defined interfaces.** There is no shared `ports` package: each consumer declares the small
-interface it needs (`app` declares `rocketStore` and `rocketReader`, `httpapi` declares `receiver` and
+interface it needs (`usecase` declares `rocketStore` and `rocketReader`, `httpapi` declares `receiver` and
 `rocketQueries`), and adapters return concrete types. `main` is the only place that knows them all.
 
 **Rocket lifecycle.**
@@ -211,7 +211,7 @@ turn a stuck lock into a `503`, which the sender retries.
 ```
 httpapi      decode JSON → rocket.Event (codec), call Receive
    │
-app          Ingester.Receive → store.Update(channel, fn)
+usecase      Ingester.Receive → store.Update(channel, fn)
    │
 persistence  BEGIN
              ensure the rocket row exists
@@ -233,7 +233,7 @@ httpapi      200 {"outcome": "applied" | "buffered" | "duplicate"}
 ```
 
 The domain decides what to apply and returns a `Result` listing the applied and ignored events; persistence turns
-that into `rocket_messages` rows, and `app` logs ignored events. If message 2 is missing, messages 3, 4 and 5 are
+that into `rocket_messages` rows, and `usecase` logs ignored events. If message 2 is missing, messages 3, 4 and 5 are
 stored as `pending` and each return `buffered`; when 2 arrives, its request applies 2–5 in order, marks all four
 `applied` and commits once. A duplicate changes nothing in either table.
 

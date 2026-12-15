@@ -1,4 +1,4 @@
-package app_test
+package usecase_test
 
 import (
 	"context"
@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"rockets/internal/app"
 	"rockets/internal/domain/rocket"
+	"rockets/internal/usecase"
 )
 
 const channelC rocket.Channel = "0e9e9df5-38fd-52e2-916f-c858b9eb4ea5"
@@ -15,15 +15,15 @@ const channelC rocket.Channel = "0e9e9df5-38fd-52e2-916f-c858b9eb4ea5"
 type fakeReader struct {
 	snapshots map[rocket.Channel]rocket.Snapshot
 	list      []rocket.Snapshot
-	messages  []app.MessageRecord
-	gotPage   app.Page
+	messages  []usecase.MessageRecord
+	gotPage   usecase.Page
 	err       error
-	gotOpts   app.ListOptions
+	gotOpts   usecase.ListOptions
 }
 
-func (r *fakeReader) Messages(_ context.Context, _ rocket.Channel, page app.Page) (app.MessagePage, error) {
+func (r *fakeReader) Messages(_ context.Context, _ rocket.Channel, page usecase.Page) (usecase.MessagePage, error) {
 	r.gotPage = page
-	return app.MessagePage{Records: r.messages, Page: page, TotalRecords: int64(len(r.messages))}, nil
+	return usecase.MessagePage{Records: r.messages, Page: page, TotalRecords: int64(len(r.messages))}, nil
 }
 
 func (r *fakeReader) Get(_ context.Context, channel rocket.Channel) (rocket.Snapshot, error) {
@@ -32,12 +32,12 @@ func (r *fakeReader) Get(_ context.Context, channel rocket.Channel) (rocket.Snap
 	}
 	s, ok := r.snapshots[channel]
 	if !ok {
-		return rocket.Snapshot{}, app.ErrNotFound
+		return rocket.Snapshot{}, usecase.ErrNotFound
 	}
 	return s, nil
 }
 
-func (r *fakeReader) List(_ context.Context, opts app.ListOptions) ([]rocket.Snapshot, error) {
+func (r *fakeReader) List(_ context.Context, opts usecase.ListOptions) ([]rocket.Snapshot, error) {
 	r.gotOpts = opts
 	if r.err != nil {
 		return nil, r.err
@@ -55,7 +55,7 @@ func TestQueriesGet(t *testing.T) {
 		channelB: snapshot(channelB, rocket.StatusAwaitingLaunch),
 		channelC: snapshot(channelC, rocket.StatusExploded),
 	}}
-	queries := app.NewQueries(reader)
+	queries := usecase.NewQueries(reader)
 
 	tests := []struct {
 		name    string
@@ -64,8 +64,8 @@ func TestQueriesGet(t *testing.T) {
 	}{
 		{"in flight is visible", channelA, nil},
 		{"exploded is visible", channelC, nil},
-		{"awaiting launch is hidden", channelB, app.ErrNotFound},
-		{"unknown is not found", "00000000-0000-0000-0000-000000000000", app.ErrNotFound},
+		{"awaiting launch is hidden", channelB, usecase.ErrNotFound},
+		{"unknown is not found", "00000000-0000-0000-0000-000000000000", usecase.ErrNotFound},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -86,14 +86,14 @@ func TestQueriesGet(t *testing.T) {
 func TestQueriesGetPassesThroughErrors(t *testing.T) {
 	readerErr := errors.New("database down")
 
-	_, err := app.NewQueries(&fakeReader{err: readerErr}).Get(t.Context(), channelA)
+	_, err := usecase.NewQueries(&fakeReader{err: readerErr}).Get(t.Context(), channelA)
 	if !errors.Is(err, readerErr) {
 		t.Fatalf("err = %v, want %v", err, readerErr)
 	}
 }
 
 func TestQueriesMessages(t *testing.T) {
-	records := []app.MessageRecord{{State: app.MessageApplied}}
+	records := []usecase.MessageRecord{{State: usecase.MessageApplied}}
 	reader := &fakeReader{
 		snapshots: map[rocket.Channel]rocket.Snapshot{
 			channelA: snapshot(channelA, rocket.StatusInFlight),
@@ -101,9 +101,9 @@ func TestQueriesMessages(t *testing.T) {
 		},
 		messages: records,
 	}
-	queries := app.NewQueries(reader)
+	queries := usecase.NewQueries(reader)
 
-	page := app.Page{Number: 2, Size: 10}
+	page := usecase.Page{Number: 2, Size: 10}
 	got, err := queries.Messages(t.Context(), channelA, page)
 	if err != nil || len(got.Records) != 1 {
 		t.Fatalf("Messages(launched) = %v, %v; want 1 record", got, err)
@@ -112,16 +112,16 @@ func TestQueriesMessages(t *testing.T) {
 		t.Errorf("reader got page %+v, want %+v", reader.gotPage, page)
 	}
 	for _, ch := range []rocket.Channel{channelB, channelC} {
-		if _, err := queries.Messages(t.Context(), ch, page); !errors.Is(err, app.ErrNotFound) {
+		if _, err := queries.Messages(t.Context(), ch, page); !errors.Is(err, usecase.ErrNotFound) {
 			t.Errorf("Messages(%s) err = %v, want ErrNotFound", ch, err)
 		}
 	}
 	defaults := []struct {
-		page, want app.Page
+		page, want usecase.Page
 	}{
-		{app.Page{}, app.Page{Number: 1, Size: 100}},
-		{app.Page{Number: -2, Size: -5}, app.Page{Number: 1, Size: 100}},
-		{app.Page{Number: 4, Size: app.MaxPageSize + 1}, app.Page{Number: 4, Size: 100}},
+		{usecase.Page{}, usecase.Page{Number: 1, Size: 100}},
+		{usecase.Page{Number: -2, Size: -5}, usecase.Page{Number: 1, Size: 100}},
+		{usecase.Page{Number: 4, Size: usecase.MaxPageSize + 1}, usecase.Page{Number: 4, Size: 100}},
 	}
 	for _, tt := range defaults {
 		if _, err := queries.Messages(t.Context(), channelA, tt.page); err != nil {
@@ -136,21 +136,21 @@ func TestQueriesMessages(t *testing.T) {
 func TestParsePage(t *testing.T) {
 	tests := []struct {
 		name, number, size string
-		want               app.Page
+		want               usecase.Page
 	}{
-		{"defaults", "", "", app.Page{Number: 1, Size: 100}},
-		{"explicit", "3", "25", app.Page{Number: 3, Size: 25}},
-		{"max size", "1", "100", app.Page{Number: 1, Size: 100}},
-		{"size over max is capped", "2", "101", app.Page{Number: 2, Size: 100}},
-		{"zero page uses default", "0", "10", app.Page{Number: 1, Size: 10}},
-		{"zero size uses default", "2", "0", app.Page{Number: 2, Size: 100}},
-		{"negative values use defaults", "-1", "-20", app.Page{Number: 1, Size: 100}},
-		{"not a number uses default", "two", "ten", app.Page{Number: 1, Size: 100}},
-		{"fraction uses default", "1.5", "10.5", app.Page{Number: 1, Size: 100}},
+		{"defaults", "", "", usecase.Page{Number: 1, Size: 100}},
+		{"explicit", "3", "25", usecase.Page{Number: 3, Size: 25}},
+		{"max size", "1", "100", usecase.Page{Number: 1, Size: 100}},
+		{"size over max is capped", "2", "101", usecase.Page{Number: 2, Size: 100}},
+		{"zero page uses default", "0", "10", usecase.Page{Number: 1, Size: 10}},
+		{"zero size uses default", "2", "0", usecase.Page{Number: 2, Size: 100}},
+		{"negative values use defaults", "-1", "-20", usecase.Page{Number: 1, Size: 100}},
+		{"not a number uses default", "two", "ten", usecase.Page{Number: 1, Size: 100}},
+		{"fraction uses default", "1.5", "10.5", usecase.Page{Number: 1, Size: 100}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := app.ParsePage(tt.number, tt.size); got != tt.want {
+			if got := usecase.ParsePage(tt.number, tt.size); got != tt.want {
 				t.Errorf("ParsePage(%q, %q) = %+v, want %+v", tt.number, tt.size, got, tt.want)
 			}
 		})
@@ -168,7 +168,7 @@ func TestMessagePageTotalPages(t *testing.T) {
 		{2091, 100, 21},
 	}
 	for _, tt := range tests {
-		p := app.MessagePage{Page: app.Page{Number: 1, Size: int(tt.size)}, TotalRecords: tt.total}
+		p := usecase.MessagePage{Page: usecase.Page{Number: 1, Size: int(tt.size)}, TotalRecords: tt.total}
 		if got := p.TotalPages(); got != tt.want {
 			t.Errorf("TotalPages(total %d, size %d) = %d, want %d", tt.total, tt.size, got, tt.want)
 		}
@@ -178,18 +178,18 @@ func TestMessagePageTotalPages(t *testing.T) {
 func TestQueriesListDefaults(t *testing.T) {
 	tests := []struct {
 		name string
-		opts app.ListOptions
-		want app.ListOptions
+		opts usecase.ListOptions
+		want usecase.ListOptions
 	}{
-		{"empty", app.ListOptions{}, app.ListOptions{Sort: app.SortByChannel, Order: app.Ascending}},
-		{"sort only", app.ListOptions{Sort: app.SortBySpeed}, app.ListOptions{Sort: app.SortBySpeed, Order: app.Ascending}},
-		{"order only", app.ListOptions{Order: app.Descending}, app.ListOptions{Sort: app.SortByChannel, Order: app.Descending}},
-		{"both", app.ListOptions{Sort: app.SortByLaunchedAt, Order: app.Descending}, app.ListOptions{Sort: app.SortByLaunchedAt, Order: app.Descending}},
+		{"empty", usecase.ListOptions{}, usecase.ListOptions{Sort: usecase.SortByChannel, Order: usecase.Ascending}},
+		{"sort only", usecase.ListOptions{Sort: usecase.SortBySpeed}, usecase.ListOptions{Sort: usecase.SortBySpeed, Order: usecase.Ascending}},
+		{"order only", usecase.ListOptions{Order: usecase.Descending}, usecase.ListOptions{Sort: usecase.SortByChannel, Order: usecase.Descending}},
+		{"both", usecase.ListOptions{Sort: usecase.SortByLaunchedAt, Order: usecase.Descending}, usecase.ListOptions{Sort: usecase.SortByLaunchedAt, Order: usecase.Descending}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			reader := &fakeReader{}
-			if _, err := app.NewQueries(reader).List(t.Context(), tt.opts); err != nil {
+			if _, err := usecase.NewQueries(reader).List(t.Context(), tt.opts); err != nil {
 				t.Fatalf("List: %v", err)
 			}
 			if reader.gotOpts != tt.want {
@@ -206,7 +206,7 @@ func TestQueriesListHidesAwaitingLaunch(t *testing.T) {
 		snapshot(channelC, rocket.StatusExploded),
 	}}
 
-	got, err := app.NewQueries(reader).List(t.Context(), app.ListOptions{})
+	got, err := usecase.NewQueries(reader).List(t.Context(), usecase.ListOptions{})
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -220,7 +220,7 @@ func TestQueriesListHidesAwaitingLaunch(t *testing.T) {
 }
 
 func TestQueriesListEmptyIsNotNil(t *testing.T) {
-	got, err := app.NewQueries(&fakeReader{}).List(t.Context(), app.ListOptions{})
+	got, err := usecase.NewQueries(&fakeReader{}).List(t.Context(), usecase.ListOptions{})
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -232,7 +232,7 @@ func TestQueriesListEmptyIsNotNil(t *testing.T) {
 func TestQueriesListPassesThroughErrors(t *testing.T) {
 	readerErr := errors.New("database down")
 
-	got, err := app.NewQueries(&fakeReader{err: readerErr}).List(t.Context(), app.ListOptions{})
+	got, err := usecase.NewQueries(&fakeReader{err: readerErr}).List(t.Context(), usecase.ListOptions{})
 	if !errors.Is(err, readerErr) {
 		t.Fatalf("err = %v, want %v", err, readerErr)
 	}
@@ -244,23 +244,23 @@ func TestQueriesListPassesThroughErrors(t *testing.T) {
 func TestParseSortField(t *testing.T) {
 	tests := []struct {
 		in      string
-		want    app.SortField
+		want    usecase.SortField
 		wantErr error
 	}{
-		{"", app.SortByChannel, nil},
-		{"channel", app.SortByChannel, nil},
-		{"type", app.SortByType, nil},
-		{"speed", app.SortBySpeed, nil},
-		{"mission", app.SortByMission, nil},
-		{"status", app.SortByStatus, nil},
-		{"launchedAt", app.SortByLaunchedAt, nil},
-		{"altitude", "", app.ErrInvalidSortField},
-		{"Speed", "", app.ErrInvalidSortField},
-		{"launched_at", "", app.ErrInvalidSortField},
+		{"", usecase.SortByChannel, nil},
+		{"channel", usecase.SortByChannel, nil},
+		{"type", usecase.SortByType, nil},
+		{"speed", usecase.SortBySpeed, nil},
+		{"mission", usecase.SortByMission, nil},
+		{"status", usecase.SortByStatus, nil},
+		{"launchedAt", usecase.SortByLaunchedAt, nil},
+		{"altitude", "", usecase.ErrInvalidSortField},
+		{"Speed", "", usecase.ErrInvalidSortField},
+		{"launched_at", "", usecase.ErrInvalidSortField},
 	}
 	for _, tt := range tests {
 		t.Run(tt.in, func(t *testing.T) {
-			got, err := app.ParseSortField(tt.in)
+			got, err := usecase.ParseSortField(tt.in)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tt.wantErr)
 			}
@@ -274,18 +274,18 @@ func TestParseSortField(t *testing.T) {
 func TestParseSortOrder(t *testing.T) {
 	tests := []struct {
 		in      string
-		want    app.SortOrder
+		want    usecase.SortOrder
 		wantErr error
 	}{
-		{"", app.Ascending, nil},
-		{"asc", app.Ascending, nil},
-		{"desc", app.Descending, nil},
-		{"DESC", "", app.ErrInvalidSortOrder},
-		{"sideways", "", app.ErrInvalidSortOrder},
+		{"", usecase.Ascending, nil},
+		{"asc", usecase.Ascending, nil},
+		{"desc", usecase.Descending, nil},
+		{"DESC", "", usecase.ErrInvalidSortOrder},
+		{"sideways", "", usecase.ErrInvalidSortOrder},
 	}
 	for _, tt := range tests {
 		t.Run(tt.in, func(t *testing.T) {
-			got, err := app.ParseSortOrder(tt.in)
+			got, err := usecase.ParseSortOrder(tt.in)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tt.wantErr)
 			}

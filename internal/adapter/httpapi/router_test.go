@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"rockets/internal/app"
 	"rockets/internal/domain/rocket"
+	"rockets/internal/usecase"
 )
 
 const channel = "467cbde6-01a1-5883-b6df-9bb52c2a468d"
@@ -31,17 +31,17 @@ type fakeQueries struct {
 	snapshot  rocket.Snapshot
 	snapshots []rocket.Snapshot
 	err       error
-	gotOpts   app.ListOptions
+	gotOpts   usecase.ListOptions
 	gotGet    rocket.Channel
-	messages  []app.MessageRecord
+	messages  []usecase.MessageRecord
 	total     int64
-	gotPage   app.Page
+	gotPage   usecase.Page
 }
 
-func (f *fakeQueries) Messages(_ context.Context, ch rocket.Channel, page app.Page) (app.MessagePage, error) {
+func (f *fakeQueries) Messages(_ context.Context, ch rocket.Channel, page usecase.Page) (usecase.MessagePage, error) {
 	f.gotGet = ch
 	f.gotPage = page
-	return app.MessagePage{Records: f.messages, Page: page, TotalRecords: f.total}, f.err
+	return usecase.MessagePage{Records: f.messages, Page: page, TotalRecords: f.total}, f.err
 }
 
 func (f *fakeQueries) Get(_ context.Context, ch rocket.Channel) (rocket.Snapshot, error) {
@@ -49,7 +49,7 @@ func (f *fakeQueries) Get(_ context.Context, ch rocket.Channel) (rocket.Snapshot
 	return f.snapshot, f.err
 }
 
-func (f *fakeQueries) List(_ context.Context, opts app.ListOptions) ([]rocket.Snapshot, error) {
+func (f *fakeQueries) List(_ context.Context, opts usecase.ListOptions) ([]rocket.Snapshot, error) {
 	f.gotOpts = opts
 	return f.snapshots, f.err
 }
@@ -173,12 +173,12 @@ func TestListRocketsOptions(t *testing.T) {
 	tests := []struct {
 		name  string
 		query string
-		want  app.ListOptions
+		want  usecase.ListOptions
 	}{
-		{"defaults", "", app.ListOptions{Sort: app.SortByChannel, Order: app.Ascending}},
-		{"speed desc", "?sort=speed&order=desc", app.ListOptions{Sort: app.SortBySpeed, Order: app.Descending}},
-		{"launchedAt asc", "?sort=launchedAt&order=asc", app.ListOptions{Sort: app.SortByLaunchedAt, Order: app.Ascending}},
-		{"mission only", "?sort=mission", app.ListOptions{Sort: app.SortByMission, Order: app.Ascending}},
+		{"defaults", "", usecase.ListOptions{Sort: usecase.SortByChannel, Order: usecase.Ascending}},
+		{"speed desc", "?sort=speed&order=desc", usecase.ListOptions{Sort: usecase.SortBySpeed, Order: usecase.Descending}},
+		{"launchedAt asc", "?sort=launchedAt&order=asc", usecase.ListOptions{Sort: usecase.SortByLaunchedAt, Order: usecase.Ascending}},
+		{"mission only", "?sort=mission", usecase.ListOptions{Sort: usecase.SortByMission, Order: usecase.Ascending}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -274,7 +274,7 @@ func TestGetRocketErrors(t *testing.T) {
 		err    error
 		status int
 	}{
-		{"not found", "/rockets/" + channel, app.ErrNotFound, http.StatusNotFound},
+		{"not found", "/rockets/" + channel, usecase.ErrNotFound, http.StatusNotFound},
 		{"invalid channel", "/rockets/not-a-uuid", nil, http.StatusBadRequest},
 		{"store failure", "/rockets/" + channel, errors.New("database down"), http.StatusServiceUnavailable},
 	}
@@ -299,16 +299,16 @@ func TestGetRocketErrors(t *testing.T) {
 func TestListRocketMessages(t *testing.T) {
 	received := time.Date(2026, 12, 13, 6, 42, 27, 0, time.UTC)
 	sent := received.Add(-time.Second)
-	q := &fakeQueries{total: 2, messages: []app.MessageRecord{
+	q := &fakeQueries{total: 2, messages: []usecase.MessageRecord{
 		{
 			Event:       rocket.SpeedIncreased{Metadata: rocket.Metadata{Channel: channel, Number: 2, Time: sent}, By: 3000},
-			State:       app.MessageApplied,
+			State:       usecase.MessageApplied,
 			ReceivedAt:  received,
 			ProcessedAt: received,
 		},
 		{
 			Event:      rocket.MissionChanged{Metadata: rocket.Metadata{Channel: channel, Number: 4, Time: received}, NewMission: "SHUTTLE_MIR"},
-			State:      app.MessagePending,
+			State:      usecase.MessagePending,
 			ReceivedAt: received,
 		},
 	}}
@@ -317,7 +317,7 @@ func TestListRocketMessages(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body)
 	}
-	if want := (app.Page{Number: 1, Size: 100}); q.gotPage != want {
+	if want := (usecase.Page{Number: 1, Size: 100}); q.gotPage != want {
 		t.Errorf("queried page %+v, want default %+v", q.gotPage, want)
 	}
 	var got rocketMessagesResponse
@@ -379,7 +379,7 @@ func TestListRocketMessagesPageParameters(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body)
 	}
-	if want := (app.Page{Number: 3, Size: 50}); q.gotPage != want {
+	if want := (usecase.Page{Number: 3, Size: 50}); q.gotPage != want {
 		t.Errorf("queried page %+v, want %+v", q.gotPage, want)
 	}
 	var got rocketMessagesResponse
@@ -397,12 +397,12 @@ func TestListRocketMessagesPageParameters(t *testing.T) {
 func TestListRocketMessagesInvalidPageUsesDefaults(t *testing.T) {
 	tests := []struct {
 		query string
-		want  app.Page
+		want  usecase.Page
 	}{
-		{"?page=0&limit=0", app.Page{Number: 1, Size: 100}},
-		{"?page=abc&limit=all", app.Page{Number: 1, Size: 100}},
-		{"?page=-3&limit=-1", app.Page{Number: 1, Size: 100}},
-		{"?page=2&limit=500", app.Page{Number: 2, Size: 100}},
+		{"?page=0&limit=0", usecase.Page{Number: 1, Size: 100}},
+		{"?page=abc&limit=all", usecase.Page{Number: 1, Size: 100}},
+		{"?page=-3&limit=-1", usecase.Page{Number: 1, Size: 100}},
+		{"?page=2&limit=500", usecase.Page{Number: 2, Size: 100}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.query, func(t *testing.T) {
@@ -434,7 +434,7 @@ func TestListRocketMessagesErrors(t *testing.T) {
 		want   int
 	}{
 		{"invalid channel", "/rockets/not-a-uuid/messages", nil, http.StatusBadRequest},
-		{"unknown rocket", "/rockets/" + channel + "/messages", app.ErrNotFound, http.StatusNotFound},
+		{"unknown rocket", "/rockets/" + channel + "/messages", usecase.ErrNotFound, http.StatusNotFound},
 		{"store failure", "/rockets/" + channel + "/messages", errors.New("database down"), http.StatusServiceUnavailable},
 	}
 	for _, tt := range tests {

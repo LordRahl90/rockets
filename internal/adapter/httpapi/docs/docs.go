@@ -453,7 +453,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "/",
 	Schemes:          []string{},
 	Title:            "Rockets API",
-	Description:      "Ingests rocket telemetry messages and serves the current state of each rocket.",
+	Description:      "Ingests rocket telemetry messages and serves the current state of each rocket while also exposing endpoints for historical messages for each rocket",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

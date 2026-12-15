@@ -16,8 +16,8 @@ import (
 	"rockets/internal/adapter/httpapi"
 	"rockets/internal/adapter/persistence"
 	"rockets/internal/adapter/persistence/migrations"
-	"rockets/internal/app"
 	"rockets/internal/logging"
+	"rockets/internal/usecase"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -76,7 +76,7 @@ func run() error {
 	store := persistence.NewStore(pool)
 	server := &http.Server{
 		Addr:              ":" + cfg.port,
-		Handler:           httpapi.NewRouter(app.NewIngester(store), app.NewQueries(store)),
+		Handler:           httpapi.NewRouter(usecase.NewIngester(store), usecase.NewQueries(store)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
