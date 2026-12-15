@@ -16,6 +16,10 @@ func apiReference(c *gin.Context) {
 	c.Data(http.StatusOK, "text/html; charset=utf-8", apiReferencePage)
 }
 
+func redirectToDocs(c *gin.Context) {
+	c.Redirect(http.StatusMovedPermanently, "/docs")
+}
+
 func apiSpec(c *gin.Context) {
 	c.Data(http.StatusOK, "application/json; charset=utf-8", []byte(docs.SwaggerInfo.ReadDoc()))
 }

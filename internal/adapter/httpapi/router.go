@@ -54,6 +54,7 @@ func NewRouter(r receiver, q rocketQueries, hc healthChecker) *gin.Engine {
 	router.GET("/healthz", h.healthz)
 	router.GET("/docs", apiReference)
 	router.GET("/docs/swagger.json", apiSpec)
+	router.GET("/swagger/*any", redirectToDocs)
 
 	return router
 }

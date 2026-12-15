@@ -501,6 +501,19 @@ func TestAPIReference(t *testing.T) {
 	}
 }
 
+func TestSwaggerRedirectsToDocs(t *testing.T) {
+	for _, path := range []string{"/swagger/index.html", "/swagger/doc.json", "/swagger/"} {
+		rec := serve(t, nil, nil, http.MethodGet, path, "")
+
+		if rec.Code != http.StatusMovedPermanently {
+			t.Errorf("GET %s: status = %d, want %d", path, rec.Code, http.StatusMovedPermanently)
+		}
+		if got := rec.Header().Get("Location"); got != "/docs" {
+			t.Errorf("GET %s: Location = %q, want /docs", path, got)
+		}
+	}
+}
+
 func TestAPISpec(t *testing.T) {
 	rec := serve(t, nil, nil, http.MethodGet, "/docs/swagger.json", "")
 
