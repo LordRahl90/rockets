@@ -16,6 +16,7 @@ import (
 	"rockets/internal/usecase"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 var baseTime = time.Date(2026, time.December, 1, 10, 0, 0, 0, time.UTC)
@@ -439,5 +440,20 @@ func TestMessagesPagination(t *testing.T) {
 		if !slices.Equal(numbers, tt.wantNumbers) || got.TotalRecords != 23 || got.Page != tt.page {
 			t.Errorf("page %+v = numbers %v, total %d, page %+v; want %v, 23", tt.page, numbers, got.TotalRecords, got.Page, tt.wantNumbers)
 		}
+	}
+}
+
+func TestPing(t *testing.T) {
+	if err := newTestStore(t).Ping(t.Context()); err != nil {
+		t.Fatalf("Ping on a reachable database: %v", err)
+	}
+
+	pool, err := pgxpool.New(t.Context(), testPool.Config().ConnString())
+	if err != nil {
+		t.Fatalf("open pool: %v", err)
+	}
+	pool.Close()
+	if err := NewStore(pool).Ping(t.Context()); err == nil {
+		t.Fatal("Ping on a closed pool: want an error, got nil")
 	}
 }

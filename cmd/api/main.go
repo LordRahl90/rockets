@@ -76,7 +76,7 @@ func run() error {
 	store := persistence.NewStore(pool)
 	server := &http.Server{
 		Addr:              ":" + cfg.port,
-		Handler:           httpapi.NewRouter(usecase.NewIngester(store), usecase.NewQueries(store)),
+		Handler:           httpapi.NewRouter(usecase.NewIngester(store), usecase.NewQueries(store), store),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

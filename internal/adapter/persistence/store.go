@@ -33,6 +33,10 @@ func NewStore(pool *pgxpool.Pool) *Store {
 	}
 }
 
+func (s *Store) Ping(ctx context.Context) error {
+	return s.pool.Ping(ctx)
+}
+
 func (s *Store) Update(ctx context.Context, channel rocket.Channel, fn func(*rocket.Rocket) (rocket.Result, error)) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

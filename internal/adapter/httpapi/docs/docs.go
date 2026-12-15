@@ -15,6 +15,31 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/healthz": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "health"
+                ],
+                "summary": "Check that the service can reach its database",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/rockets.HealthResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/rockets.HealthResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/messages": {
             "post": {
                 "consumes": [
@@ -68,6 +93,7 @@ const docTemplate = `{
         },
         "/rockets": {
             "get": {
+                "description": "Returns every launched rocket; rockets still awaiting launch are hidden. The list can be sorted but not filtered: sort by channel, type, speed, mission, status or launchedAt, ascending or descending.",
                 "produces": [
                     "application/json"
                 ],
@@ -87,7 +113,7 @@ const docTemplate = `{
                         ],
                         "type": "string",
                         "default": "channel",
-                        "description": "Sort field",
+                        "description": "Field to sort by: channel, type, speed, mission, status or launchedAt",
                         "name": "sort",
                         "in": "query"
                     },
@@ -98,7 +124,7 @@ const docTemplate = `{
                         ],
                         "type": "string",
                         "default": "asc",
-                        "description": "Sort order",
+                        "description": "Sort direction: asc or desc",
                         "name": "order",
                         "in": "query"
                     }
@@ -247,6 +273,19 @@ const docTemplate = `{
                 "error": {
                     "type": "string",
                     "example": "invalid message: missing metadata"
+                }
+            }
+        },
+        "rockets.HealthResponse": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "ok",
+                        "unavailable"
+                    ],
+                    "example": "ok"
                 }
             }
         },
