@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -214,8 +213,12 @@ func TestListRocketsEmpty(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
-	if got := strings.TrimSpace(rec.Body.String()); got != "[]" {
-		t.Errorf("body = %s, want []", got)
+	var got []rocketResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode rockets %s: %v", rec.Body, err)
+	}
+	if got == nil || len(got) != 0 {
+		t.Errorf("rockets = %v, want an empty array", got)
 	}
 }
 
@@ -226,13 +229,16 @@ func TestListRocketsReturnsRockets(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
-	want := []rocketResponse{inFlightResponse(), explodedResponse()}
 	var got []rocketResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode rockets %s: %v", rec.Body, err)
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("rockets = %+v, want %+v", got, want)
+	want := []rocketResponse{inFlightResponse(), explodedResponse()}
+	if len(got) != len(want) {
+		t.Fatalf("got %d rockets, want %d", len(got), len(want))
+	}
+	for i := range want {
+		checkRocket(t, got[i], want[i])
 	}
 }
 
@@ -258,9 +264,7 @@ func TestGetRocket(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode rocket %s: %v", rec.Body, err)
 	}
-	if want := inFlightResponse(); !reflect.DeepEqual(got, want) {
-		t.Errorf("rocket = %+v, want %+v", got, want)
-	}
+	checkRocket(t, got, inFlightResponse())
 }
 
 func TestGetRocketErrors(t *testing.T) {
@@ -316,34 +320,55 @@ func TestListRocketMessages(t *testing.T) {
 	if want := (app.Page{Number: 1, Size: 100}); q.gotPage != want {
 		t.Errorf("queried page %+v, want default %+v", q.gotPage, want)
 	}
-	want := rocketMessagesResponse{
-		Metadata: pageMetadata{Page: 1, PageSize: 100, TotalRecords: 2, TotalPages: 1},
-		Data: []rocketMessageResponse{
-			{
-				MessageNumber: 2,
-				MessageType:   "RocketSpeedIncreased",
-				MessageTime:   sent,
-				Message:       json.RawMessage(`{"by":3000}`),
-				State:         "applied",
-				ReceivedAt:    received,
-				ProcessedAt:   &received,
-			},
-			{
-				MessageNumber: 4,
-				MessageType:   "RocketMissionChanged",
-				MessageTime:   received,
-				Message:       json.RawMessage(`{"newMission":"SHUTTLE_MIR"}`),
-				State:         "pending",
-				ReceivedAt:    received,
-			},
-		},
-	}
 	var got rocketMessagesResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode messages %s: %v", rec.Body, err)
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("response = %+v, want %+v", got, want)
+	if want := (pageMetadata{Page: 1, PageSize: 100, TotalRecords: 2, TotalPages: 1}); got.Metadata != want {
+		t.Errorf("metadata = %+v, want %+v", got.Metadata, want)
+	}
+	if len(got.Data) != 2 {
+		t.Fatalf("got %d messages, want 2", len(got.Data))
+	}
+
+	speed := got.Data[0]
+	if speed.MessageNumber != 2 || speed.MessageType != "RocketSpeedIncreased" || speed.State != "applied" {
+		t.Errorf("speed message = %d %s %s, want 2 RocketSpeedIncreased applied", speed.MessageNumber, speed.MessageType, speed.State)
+	}
+	if !speed.MessageTime.Equal(sent) || !speed.ReceivedAt.Equal(received) {
+		t.Errorf("speed message times = %v, %v; want %v, %v", speed.MessageTime, speed.ReceivedAt, sent, received)
+	}
+	if speed.ProcessedAt == nil || !speed.ProcessedAt.Equal(received) {
+		t.Errorf("speed message processedAt = %v, want %v", speed.ProcessedAt, received)
+	}
+	var speedPayload struct {
+		By int64 `json:"by"`
+	}
+	if err := json.Unmarshal(speed.Message, &speedPayload); err != nil {
+		t.Fatalf("decode speed payload %s: %v", speed.Message, err)
+	}
+	if speedPayload.By != 3000 {
+		t.Errorf("speed payload by = %d, want 3000", speedPayload.By)
+	}
+
+	mission := got.Data[1]
+	if mission.MessageNumber != 4 || mission.MessageType != "RocketMissionChanged" || mission.State != "pending" {
+		t.Errorf("mission message = %d %s %s, want 4 RocketMissionChanged pending", mission.MessageNumber, mission.MessageType, mission.State)
+	}
+	if !mission.MessageTime.Equal(received) || !mission.ReceivedAt.Equal(received) {
+		t.Errorf("mission message times = %v, %v; want %v", mission.MessageTime, mission.ReceivedAt, received)
+	}
+	if mission.ProcessedAt != nil {
+		t.Errorf("pending message processedAt = %v, want none", mission.ProcessedAt)
+	}
+	var missionPayload struct {
+		NewMission string `json:"newMission"`
+	}
+	if err := json.Unmarshal(mission.Message, &missionPayload); err != nil {
+		t.Fatalf("decode mission payload %s: %v", mission.Message, err)
+	}
+	if missionPayload.NewMission != "SHUTTLE_MIR" {
+		t.Errorf("mission payload newMission = %q, want SHUTTLE_MIR", missionPayload.NewMission)
 	}
 }
 
@@ -357,16 +382,15 @@ func TestListRocketMessagesPageParameters(t *testing.T) {
 	if want := (app.Page{Number: 3, Size: 50}); q.gotPage != want {
 		t.Errorf("queried page %+v, want %+v", q.gotPage, want)
 	}
-	want := rocketMessagesResponse{
-		Metadata: pageMetadata{Page: 3, PageSize: 50, TotalRecords: 250, TotalPages: 5},
-		Data:     []rocketMessageResponse{},
-	}
 	var got rocketMessagesResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode messages %s: %v", rec.Body, err)
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("response = %+v, want %+v", got, want)
+	if want := (pageMetadata{Page: 3, PageSize: 50, TotalRecords: 250, TotalPages: 5}); got.Metadata != want {
+		t.Errorf("metadata = %+v, want %+v", got.Metadata, want)
+	}
+	if got.Data == nil || len(got.Data) != 0 {
+		t.Errorf("data = %v, want an empty array", got.Data)
 	}
 }
 
@@ -461,4 +485,20 @@ func explodedResponse() rocketResponse {
 	r.Status = "EXPLODED"
 	r.ExplosionReason = "PRESSURE_VESSEL_FAILURE"
 	return r
+}
+
+func checkRocket(t *testing.T, got, want rocketResponse) {
+	t.Helper()
+	if got.Channel != want.Channel || got.Type != want.Type || got.Mission != want.Mission {
+		t.Errorf("rocket = %s %s %s, want %s %s %s", got.Channel, got.Type, got.Mission, want.Channel, want.Type, want.Mission)
+	}
+	if got.Speed != want.Speed || got.LastMessageNumber != want.LastMessageNumber {
+		t.Errorf("speed, last message = %d, %d; want %d, %d", got.Speed, got.LastMessageNumber, want.Speed, want.LastMessageNumber)
+	}
+	if got.Status != want.Status || got.ExplosionReason != want.ExplosionReason {
+		t.Errorf("status = %s %q, want %s %q", got.Status, got.ExplosionReason, want.Status, want.ExplosionReason)
+	}
+	if !got.LaunchedAt.Equal(want.LaunchedAt) || !got.UpdatedAt.Equal(want.UpdatedAt) {
+		t.Errorf("times = %v, %v; want %v, %v", got.LaunchedAt, got.UpdatedAt, want.LaunchedAt, want.UpdatedAt)
+	}
 }
