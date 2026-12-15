@@ -63,6 +63,11 @@ type errorResponse struct {
 	Error string `json:"error"`
 }
 
+type errorResult struct {
+	Status int
+	Body   errorResponse
+}
+
 type rocket struct {
 	Channel           string    `json:"channel"`
 	Type              string    `json:"type"`
@@ -93,14 +98,4 @@ type pageMetadata struct {
 type messagesPage struct {
 	Metadata pageMetadata    `json:"metadata"`
 	Data     []messageRecord `json:"data"`
-}
-
-type wantMessage struct {
-	number uint64
-	kind   string
-	state  string
-}
-
-type flight struct {
-	channel string
 }
