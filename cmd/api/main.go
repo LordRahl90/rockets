@@ -75,8 +75,10 @@ func run() error {
 
 	store := persistence.NewStore(pool)
 	server := &http.Server{
-		Addr:              ":" + cfg.port,
-		Handler:           httpapi.NewRouter(usecase.NewIngester(store), usecase.NewQueries(store), store),
+		Addr: ":" + cfg.port,
+		Handler: httpapi.NewRouter(
+			usecase.NewIngester(store),
+			usecase.NewQueries(store), store),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -106,7 +108,12 @@ func run() error {
 
 func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	db := stdlib.OpenDBFromPool(pool)
-	defer func() { _ = db.Close() }()
+	defer func() {
+		if err := db.Close(); err != nil {
+			slog.Error("failed to close database", "error", err)
+			os.Exit(1)
+		}
+	}()
 	if err := migrations.Up(ctx, db); err != nil {
 		return fmt.Errorf("apply migrations: %w", err)
 	}
