@@ -8,8 +8,8 @@ import (
 	"time"
 
 	_ "rockets/internal/adapter/httpapi/docs"
-	"rockets/internal/app"
 	"rockets/internal/domain/rocket"
+	"rockets/internal/usecase"
 
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
@@ -23,14 +23,16 @@ const (
 	docsPrefix     = "/swagger/"
 )
 
+// external receiver port
 type receiver interface {
 	Receive(ctx context.Context, e rocket.Event) (rocket.Outcome, error)
 }
 
+// persistence ports
 type rocketQueries interface {
 	Get(ctx context.Context, channel rocket.Channel) (rocket.Snapshot, error)
-	List(ctx context.Context, opts app.ListOptions) ([]rocket.Snapshot, error)
-	Messages(ctx context.Context, channel rocket.Channel) ([]app.MessageRecord, error)
+	List(ctx context.Context, opts usecase.ListOptions) ([]rocket.Snapshot, error)
+	Messages(ctx context.Context, channel rocket.Channel, page usecase.Page) (usecase.MessagePage, error)
 }
 
 type handlers struct {
@@ -40,7 +42,7 @@ type handlers struct {
 
 // @title			Rockets API
 // @version		1.0
-// @description	Ingests rocket telemetry messages and serves the current state of each rocket.
+// @description	Ingests rocket telemetry messages and serves the current state of each rocket while also exposing endpoints for historical messages for each rocket
 // @BasePath		/
 func NewRouter(r receiver, q rocketQueries) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
@@ -77,6 +79,7 @@ func logRequests() gin.HandlerFunc {
 			level = slog.LevelWarn
 		}
 		slog.Log(c.Request.Context(), level, "http request",
+			"ip", c.ClientIP(),
 			"method", c.Request.Method,
 			"path", c.Request.URL.Path,
 			"route", c.FullPath(),

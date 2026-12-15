@@ -17,5 +17,10 @@ SET state = EXCLUDED.state,
 
 -- name: ListRocketMessages :many
 SELECT * FROM rocket_messages
-WHERE channel = $1
-ORDER BY message_number;
+WHERE channel = sqlc.arg(channel)
+ORDER BY message_number
+LIMIT sqlc.arg(page_size) OFFSET sqlc.arg(page_offset);
+
+-- name: CountRocketMessages :one
+SELECT count(*) FROM rocket_messages
+WHERE channel = $1;

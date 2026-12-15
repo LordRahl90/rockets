@@ -49,7 +49,7 @@ To run the API outside Docker against the compose database: `make run`.
 | `POST` | `/messages` | Receive a rocket message. `200 {"outcome": "applied" \| "buffered" \| "duplicate" \| "ignored"}`, `400` invalid message, `413` body over 1 MiB, `503` storage unavailable (the sender retries) |
 | `GET` | `/rockets?sort=<field>&order=<asc\|desc>` | All launched rockets. `sort`: `channel` (default), `type`, `speed`, `mission`, `status`, `launchedAt` |
 | `GET` | `/rockets/{channel}` | One rocket. `404` if unknown or not launched yet |
-| `GET` | `/rockets/{channel}/messages` | Every message received for a launched rocket, in message-number order, with its `state` (`pending`, `applied`, `ignored`), `receivedAt` and `processedAt`. `404` if unknown or not launched yet |
+| `GET` | `/rockets/{channel}/messages?page=<n>&limit=<n>` | Messages received for a launched rocket, in message-number order, with their `state` (`pending`, `applied`, `ignored`), `receivedAt` and `processedAt`. Paginated: `page` defaults to 1, `limit` (messages per page) defaults to and is capped at 100; missing or invalid values use the default. `404` if unknown or not launched yet |
 | `GET` | `/swagger/index.html` | API docs |
 
 Example rocket:
@@ -66,6 +66,37 @@ Example rocket:
   "lastMessageNumber": 2
 }
 ```
+
+Example message page (`GET /rockets/{channel}/messages?limit=2`):
+
+```json
+{
+  "metadata": { "page": 1, "pageSize": 2, "totalRecords": 2091, "totalPages": 1046 },
+  "data": [
+    {
+      "messageNumber": 1,
+      "messageType": "RocketLaunched",
+      "messageTime": "2026-12-13T09:25:22.184570505Z",
+      "message": { "type": "New-Shepard", "launchSpeed": 500, "mission": "APOLLO_SOYUZ" },
+      "state": "applied",
+      "receivedAt": "2026-12-13T09:25:22.1853Z",
+      "processedAt": "2026-12-13T09:25:22.1853Z"
+    },
+    {
+      "messageNumber": 2,
+      "messageType": "RocketSpeedIncreased",
+      "messageTime": "2026-12-13T09:25:22.31Z",
+      "message": { "by": 3000 },
+      "state": "applied",
+      "receivedAt": "2026-12-13T09:25:22.3207Z",
+      "processedAt": "2026-12-13T09:25:22.3207Z"
+    }
+  ]
+}
+```
+
+A page past the end returns an empty `data` array with the same metadata. The count and the page are read in one
+read-only transaction, so `totalRecords` matches the page even while messages arrive.
 
 ## Configuration
 
@@ -129,12 +160,12 @@ CI (GitHub Actions) runs `lint`, `test`, `test-shuffle` and `test-race` as separ
 
 ## Design
 
-Hexagonal architecture with a DDD core. Dependencies point inward only: adapters → app → domain.
+Hexagonal architecture with a DDD core. Dependencies point inward only: adapters → usecase → domain.
 
 ```
 cmd/api, cmd/migrate          entry points: config, logging, wiring
 internal/domain/rocket        aggregate, value objects, events, state machine (no infrastructure)
-internal/app                  use cases: Ingester (write), Queries (read)
+internal/usecase              use cases: Ingester (write), Queries (read)
 internal/adapter/codec        message JSON <-> domain events (anti-corruption layer)
 internal/adapter/httpapi      gin handlers, DTOs, Swagger docs
 internal/adapter/persistence  Postgres store (pgx + sqlc), goose migrations
@@ -144,7 +175,7 @@ deploy/grafana                Grafana dashboard and its provisioning config
 ```
 
 **Ports are consumer-defined interfaces.** There is no shared `ports` package: each consumer declares the small
-interface it needs (`app` declares `rocketStore` and `rocketReader`, `httpapi` declares `receiver` and
+interface it needs (`usecase` declares `rocketStore` and `rocketReader`, `httpapi` declares `receiver` and
 `rocketQueries`), and adapters return concrete types. `main` is the only place that knows them all.
 
 **Rocket lifecycle.**
@@ -188,7 +219,7 @@ turn a stuck lock into a `503`, which the sender retries.
 ```
 httpapi      decode JSON → rocket.Event (codec), call Receive
    │
-app          Ingester.Receive → store.Update(channel, fn)
+usecase      Ingester.Receive → store.Update(channel, fn)
    │
 persistence  BEGIN
              ensure the rocket row exists
@@ -210,7 +241,7 @@ httpapi      200 {"outcome": "applied" | "buffered" | "duplicate"}
 ```
 
 The domain decides what to apply and returns a `Result` listing the applied and ignored events; persistence turns
-that into `rocket_messages` rows, and `app` logs ignored events. If message 2 is missing, messages 3, 4 and 5 are
+that into `rocket_messages` rows, and `usecase` logs ignored events. If message 2 is missing, messages 3, 4 and 5 are
 stored as `pending` and each return `buffered`; when 2 arrives, its request applies 2–5 in order, marks all four
 `applied` and commits once. A duplicate changes nothing in either table.
 
@@ -237,7 +268,7 @@ three signals to it over OTLP/gRPC.
 `rockets.outcome` is `applied`, `buffered`, `duplicate`, `ignored` or `error`.
 
 Processing metrics come from `telemetry.Receiver`, a decorator around the ingester that satisfies the same
-`receiver` interface the HTTP adapter consumes. The domain and `app` packages contain no telemetry code.
+`receiver` interface the HTTP adapter consumes. The domain and `usecase` packages contain no telemetry code.
 
 Telemetry is **off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set**, so tests and a bare `go run` export nothing. To
 send data from `make run` to the compose LGTM stack, set `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317` (or
@@ -273,3 +304,15 @@ decide where to optimise:
 With these we can tell whether rising response times come from lock contention on busy rockets, a saturated
 connection pool or slow queries, and so whether to tune the pool, add an inbox with background workers, or change
 the schema.
+
+### Paginating the rocket list
+
+`GET /rockets` returns every launched rocket in one response. That is fine for the 20 or so rockets the test program
+creates, but the response and the query grow with the number of rockets. It could take the same `page` and `limit`
+parameters as `GET /rockets/{channel}/messages` and return the same `metadata` (`page`, `pageSize`, `totalRecords`,
+`totalPages`) alongside the rockets.
+
+At larger scale, the `CASE`-based sorting (see [Shortcuts and trade-offs](#shortcuts-and-trade-offs)) would need to
+change too: it can't use indexes, so every page would still sort all rockets. Building the `ORDER BY` from the
+whitelisted sort field, with an index per sortable column, would let Postgres read only the rows for the requested
+page.

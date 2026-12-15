@@ -1,9 +1,10 @@
-package app
+package usecase
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"rockets/internal/domain/rocket"
@@ -78,10 +79,59 @@ type MessageRecord struct {
 	ProcessedAt time.Time
 }
 
+const (
+	DefaultPageSize = 100
+	MaxPageSize     = 100
+)
+
+type Page struct {
+	Number int
+	Size   int
+}
+
+func ParsePage(number, size string) Page {
+	return Page{Number: atoi(number), Size: atoi(size)}.withDefaults()
+}
+
+func atoi(s string) int {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		// intentionally revert to default instead of returning errors.
+		return 0
+	}
+	return n
+}
+
+func (p Page) withDefaults() Page {
+	if p.Number < 1 {
+		p.Number = 1
+	}
+	if p.Size < 1 {
+		p.Size = DefaultPageSize
+	}
+	p.Size = min(p.Size, MaxPageSize)
+	return p
+}
+
+func (p Page) Offset() int64 {
+	return int64(p.Number-1) * int64(p.Size)
+}
+
+type MessagePage struct {
+	Records      []MessageRecord
+	Page         Page
+	TotalRecords int64
+}
+
+func (m MessagePage) TotalPages() int64 {
+	size := int64(m.Page.Size)
+	return (m.TotalRecords + size - 1) / size
+}
+
 type rocketReader interface {
 	Get(ctx context.Context, channel rocket.Channel) (rocket.Snapshot, error)
 	List(ctx context.Context, opts ListOptions) ([]rocket.Snapshot, error)
-	Messages(ctx context.Context, channel rocket.Channel) ([]MessageRecord, error)
+	Messages(ctx context.Context, channel rocket.Channel, page Page) (MessagePage, error)
 }
 
 type Queries struct {
@@ -103,11 +153,11 @@ func (q *Queries) Get(ctx context.Context, channel rocket.Channel) (rocket.Snaps
 	return s, nil
 }
 
-func (q *Queries) Messages(ctx context.Context, channel rocket.Channel) ([]MessageRecord, error) {
+func (q *Queries) Messages(ctx context.Context, channel rocket.Channel, page Page) (MessagePage, error) {
 	if _, err := q.Get(ctx, channel); err != nil {
-		return nil, err
+		return MessagePage{}, err
 	}
-	return q.rockets.Messages(ctx, channel)
+	return q.rockets.Messages(ctx, channel, page.withDefaults())
 }
 
 func (q *Queries) List(ctx context.Context, opts ListOptions) ([]rocket.Snapshot, error) {

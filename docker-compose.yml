@@ -1,20 +1,4 @@
 services:
-  postgres:
-    image: postgres:17
-    environment:
-      POSTGRES_USER: rockets
-      POSTGRES_PASSWORD: rockets
-      POSTGRES_DB: rockets
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U rockets -d rockets"]
-      interval: 2s
-      timeout: 5s
-      retries: 30
-
   api:
     build: .
     environment:
@@ -33,6 +17,26 @@ services:
       otel-lgtm:
         condition: service_started
     restart: unless-stopped
+    networks:
+      - rockets
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: rockets
+      POSTGRES_PASSWORD: rockets
+      POSTGRES_DB: rockets
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U rockets -d rockets" ]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    networks:
+      - rockets
 
   otel-lgtm:
     image: grafana/otel-lgtm
@@ -44,6 +48,8 @@ services:
       - ./deploy/grafana/provisioning/rockets.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/rockets.yaml:ro
       - ./deploy/grafana/dashboards:/otel-lgtm/rockets-dashboards:ro
       - lgtm:/data
+    networks:
+      - rockets
 
   rockets:
     image: alpine
@@ -57,11 +63,15 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    entrypoint: ["/rockets"]
-    command: ["launch", "http://api:8088/messages"]
-    depends_on:
-      - api
+    entrypoint: [ "/rockets" ]
+    command: [ "launch", "http://api:8088/messages" ]
+#    depends_on:
+#      - api
 
 volumes:
   pgdata:
   lgtm:
+
+networks:
+  rockets:
+    driver: bridge

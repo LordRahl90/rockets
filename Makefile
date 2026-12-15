@@ -34,7 +34,7 @@ run:
 	DATABASE_URL='$(DATABASE_URL)' LOG_FORMAT=text go run ./cmd/api
 
 load:
-	docker compose --profile load run --rm rockets launch $(ARGS) http://api:8088/messages
+	docker compose --profile load run --rm rockets launch $(ARGS) http://host.docker.internal:8088/messages
 
 build:
 	go build -o bin/api ./cmd/api

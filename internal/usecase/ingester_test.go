@@ -1,4 +1,4 @@
-package app_test
+package usecase_test
 
 import (
 	"context"
@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"rockets/internal/app"
 	"rockets/internal/domain/rocket"
+	"rockets/internal/usecase"
 )
 
 const (
@@ -62,7 +62,7 @@ func exploded(channel rocket.Channel, number rocket.MessageNumber) rocket.Event 
 
 func TestIngesterReceiveReturnsDomainOutcome(t *testing.T) {
 	store := newFakeStore()
-	ingester := app.NewIngester(store)
+	ingester := usecase.NewIngester(store)
 
 	steps := []struct {
 		name  string
@@ -93,7 +93,7 @@ func TestIngesterReceiveReturnsDomainOutcome(t *testing.T) {
 
 func TestIngesterReceiveKeepsRocketsApart(t *testing.T) {
 	store := newFakeStore()
-	ingester := app.NewIngester(store)
+	ingester := usecase.NewIngester(store)
 
 	for _, e := range []rocket.Event{launched(channelA), launched(channelB), speedIncreased(channelB, 2, 50)} {
 		if _, err := ingester.Receive(t.Context(), e); err != nil {
@@ -114,7 +114,7 @@ func TestIngesterReceiveWrapsStoreError(t *testing.T) {
 	store := newFakeStore()
 	store.err = storeErr
 
-	_, err := app.NewIngester(store).Receive(t.Context(), launched(channelA))
+	_, err := usecase.NewIngester(store).Receive(t.Context(), launched(channelA))
 	if !errors.Is(err, storeErr) {
 		t.Fatalf("err = %v, want it to wrap %v", err, storeErr)
 	}
@@ -127,7 +127,7 @@ func TestIngesterReceivePropagatesRecordError(t *testing.T) {
 	store := newFakeStore()
 	store.override = rocket.New(channelB)
 
-	_, err := app.NewIngester(store).Receive(t.Context(), launched(channelA))
+	_, err := usecase.NewIngester(store).Receive(t.Context(), launched(channelA))
 	if !errors.Is(err, rocket.ErrChannelMismatch) {
 		t.Fatalf("err = %v, want ErrChannelMismatch", err)
 	}

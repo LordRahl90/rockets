@@ -34,7 +34,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/httpapi.messageRequest"
+                            "$ref": "#/definitions/rockets.MessageRequest"
                         }
                     }
                 ],
@@ -42,25 +42,25 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.messageResponse"
+                            "$ref": "#/definitions/rockets.MessageResponse"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     },
                     "413": {
                         "description": "Request Entity Too Large",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     }
                 }
@@ -109,20 +109,20 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/httpapi.rocketResponse"
+                                "$ref": "#/definitions/rockets.RocketResponse"
                             }
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     }
                 }
@@ -151,25 +151,25 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.rocketResponse"
+                            "$ref": "#/definitions/rockets.RocketResponse"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     }
                 }
@@ -192,34 +192,48 @@ const docTemplate = `{
                         "name": "channel",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 1,
+                        "description": "Page number; invalid values use 1",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 100,
+                        "description": "Messages per page; invalid values use 100, larger values are capped at 100",
+                        "name": "limit",
+                        "in": "query"
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/httpapi.rocketMessageResponse"
-                            }
+                            "$ref": "#/definitions/rockets.RocketMessagesResponse"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     }
                 }
@@ -227,7 +241,7 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "httpapi.errorResponse": {
+        "rockets.ErrorResponse": {
             "type": "object",
             "properties": {
                 "error": {
@@ -236,7 +250,7 @@ const docTemplate = `{
                 }
             }
         },
-        "httpapi.messageMetadata": {
+        "rockets.MessageMetadata": {
             "type": "object",
             "properties": {
                 "channel": {
@@ -267,18 +281,18 @@ const docTemplate = `{
                 }
             }
         },
-        "httpapi.messageRequest": {
+        "rockets.MessageRequest": {
             "type": "object",
             "properties": {
                 "message": {
                     "type": "object"
                 },
                 "metadata": {
-                    "$ref": "#/definitions/httpapi.messageMetadata"
+                    "$ref": "#/definitions/rockets.MessageMetadata"
                 }
             }
         },
-        "httpapi.messageResponse": {
+        "rockets.MessageResponse": {
             "type": "object",
             "properties": {
                 "outcome": {
@@ -293,7 +307,33 @@ const docTemplate = `{
                 }
             }
         },
-        "httpapi.rocketMessageResponse": {
+        "rockets.PageMetadata": {
+            "type": "object",
+            "properties": {
+                "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "example": 1
+                },
+                "pageSize": {
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": 1,
+                    "example": 100
+                },
+                "totalPages": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "example": 21
+                },
+                "totalRecords": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "example": 2091
+                }
+            }
+        },
+        "rockets.RocketMessageResponse": {
             "type": "object",
             "properties": {
                 "message": {
@@ -340,7 +380,21 @@ const docTemplate = `{
                 }
             }
         },
-        "httpapi.rocketResponse": {
+        "rockets.RocketMessagesResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/rockets.RocketMessageResponse"
+                    }
+                },
+                "metadata": {
+                    "$ref": "#/definitions/rockets.PageMetadata"
+                }
+            }
+        },
+        "rockets.RocketResponse": {
             "type": "object",
             "properties": {
                 "channel": {
@@ -399,7 +453,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "/",
 	Schemes:          []string{},
 	Title:            "Rockets API",
-	Description:      "Ingests rocket telemetry messages and serves the current state of each rocket.",
+	Description:      "Ingests rocket telemetry messages and serves the current state of each rocket while also exposing endpoints for historical messages for each rocket",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

@@ -16,9 +16,9 @@ import (
 	"rockets/internal/adapter/httpapi"
 	"rockets/internal/adapter/persistence"
 	"rockets/internal/adapter/persistence/migrations"
-	"rockets/internal/app"
 	"rockets/internal/logging"
 	"rockets/internal/telemetry"
+	"rockets/internal/usecase"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -94,13 +94,13 @@ func run() error {
 	}
 
 	store := persistence.NewStore(pool)
-	receiver, err := telemetry.NewReceiver(app.NewIngester(store))
+	receiver, err := telemetry.NewReceiver(usecase.NewIngester(store))
 	if err != nil {
 		return fmt.Errorf("instrument ingester: %w", err)
 	}
 	server := &http.Server{
 		Addr:              ":" + cfg.port,
-		Handler:           httpapi.NewRouter(receiver, app.NewQueries(store)),
+		Handler:           httpapi.NewRouter(receiver, usecase.NewQueries(store)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
