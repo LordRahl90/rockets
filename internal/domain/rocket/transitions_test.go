@@ -86,7 +86,12 @@ func TestAllowedTransitions(t *testing.T) {
 			"speed decrease in flight",
 			flyingRocket(),
 			decreased(channelA, 2, 100),
-			Result{Outcome: OutcomeApplied, Applied: []Event{decreased(channelA, 2, 100)}},
+			Result{
+				Outcome: OutcomeApplied,
+				Applied: []Event{
+					decreased(channelA, 2, 100),
+				},
+			},
 			&Rocket{
 				channel:     channelA,
 				status:      StatusInFlight,
@@ -103,7 +108,12 @@ func TestAllowedTransitions(t *testing.T) {
 			"mission change in flight",
 			flyingRocket(),
 			missionChanged(channelA, 2, "GEMINI"),
-			Result{Outcome: OutcomeApplied, Applied: []Event{missionChanged(channelA, 2, "GEMINI")}},
+			Result{
+				Outcome: OutcomeApplied,
+				Applied: []Event{
+					missionChanged(channelA, 2, "GEMINI"),
+				},
+			},
 			&Rocket{
 				channel:     channelA,
 				status:      StatusInFlight,
