@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
-	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -17,6 +16,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 var baseTime = time.Date(2026, time.December, 1, 10, 0, 0, 0, time.UTC)
@@ -25,7 +26,13 @@ func meta(channel rocket.Channel, number rocket.MessageNumber) rocket.Metadata {
 	return rocket.Metadata{Channel: channel, Number: number, Time: baseTime.Add(time.Duration(number) * time.Second)}
 }
 
-func launched(channel rocket.Channel, number rocket.MessageNumber, rocketType string, speed rocket.Speed, mission string) rocket.Event {
+func launched(
+	channel rocket.Channel,
+	number rocket.MessageNumber,
+	rocketType string,
+	speed rocket.Speed,
+	mission string,
+) rocket.Event {
 	return rocket.Launched{
 		Metadata:    meta(channel, number),
 		Type:        rocket.RocketType(rocketType),
@@ -39,18 +46,68 @@ func record(t *testing.T, s *Store, e rocket.Event) {
 	err := s.Update(t.Context(), e.Meta().Channel, func(r *rocket.Rocket) (rocket.Result, error) {
 		return r.Record(e)
 	})
-	if err != nil {
-		t.Fatalf("record message %d: %v", e.Meta().Number, err)
-	}
+	require.NoErrorf(t, err, "record message %d", e.Meta().Number)
 }
 
 func get(t *testing.T, s *Store, channel rocket.Channel) rocket.Snapshot {
 	t.Helper()
 	snapshot, err := s.Get(t.Context(), channel)
-	if err != nil {
-		t.Fatalf("get rocket %s: %v", channel, err)
-	}
+	require.NoError(t, err)
 	return snapshot
+}
+
+func assertSnapshot(t *testing.T, want, got rocket.Snapshot) {
+	t.Helper()
+	assert.Equal(t, want.Channel, got.Channel)
+	assert.Equal(t, want.Status, got.Status)
+	assert.Equal(t, want.Type, got.Type)
+	assert.Equal(t, want.Speed, got.Speed)
+	assert.Equal(t, want.Mission, got.Mission)
+	assert.Equal(t, want.ExplosionReason, got.ExplosionReason)
+	assert.WithinDuration(t, want.LaunchedAt, got.LaunchedAt, 0, "launchedAt")
+	assert.WithinDuration(t, want.UpdatedAt, got.UpdatedAt, 0, "updatedAt")
+	assert.Equal(t, want.LastApplied, got.LastApplied)
+	if assert.Len(t, got.Pending, len(want.Pending)) {
+		for i := range want.Pending {
+			assertEvent(t, want.Pending[i], got.Pending[i])
+		}
+	}
+}
+
+func assertEvent(t *testing.T, want, got rocket.Event) {
+	t.Helper()
+	require.NotNil(t, got)
+	n := want.Meta().Number
+	assert.Equalf(t, want.Kind(), got.Kind(), "message %d kind", n)
+	assert.Equalf(t, want.Meta().Channel, got.Meta().Channel, "message %d channel", n)
+	assert.Equalf(t, want.Meta().Number, got.Meta().Number, "message %d number", n)
+	assert.WithinDuration(t, want.Meta().Time, got.Meta().Time, 0, "message %d: time", n)
+	switch w := want.(type) {
+	case rocket.Launched:
+		g, ok := got.(rocket.Launched)
+		require.Truef(t, ok, "message %d: got %T, want %T", n, got, want)
+		assert.Equalf(t, w.Type, g.Type, "message %d type", n)
+		assert.Equalf(t, w.LaunchSpeed, g.LaunchSpeed, "message %d launch speed", n)
+		assert.Equalf(t, w.Mission, g.Mission, "message %d mission", n)
+	case rocket.SpeedIncreased:
+		g, ok := got.(rocket.SpeedIncreased)
+		require.Truef(t, ok, "message %d: got %T, want %T", n, got, want)
+		assert.Equalf(t, w.By, g.By, "message %d by", n)
+	case rocket.SpeedDecreased:
+		g, ok := got.(rocket.SpeedDecreased)
+		require.Truef(t, ok, "message %d: got %T, want %T", n, got, want)
+		assert.Equalf(t, w.By, g.By, "message %d by", n)
+	case rocket.MissionChanged:
+		g, ok := got.(rocket.MissionChanged)
+		require.Truef(t, ok, "message %d: got %T, want %T", n, got, want)
+		assert.Equalf(t, w.NewMission, g.NewMission, "message %d new mission", n)
+	case rocket.Exploded:
+		g, ok := got.(rocket.Exploded)
+		require.Truef(t, ok, "message %d: got %T, want %T", n, got, want)
+		assert.Equalf(t, w.Reason, g.Reason, "message %d reason", n)
+	default:
+		require.Failf(t, "unknown event type", "message %d: %T", n, want)
+	}
 }
 
 func flight(channel rocket.Channel) []rocket.Event {
@@ -85,19 +142,13 @@ func TestUpdateConcurrentSerializes(t *testing.T) {
 	wg.Wait()
 	close(errs)
 	for err := range errs {
-		t.Errorf("concurrent update: %v", err)
+		require.NoError(t, err)
 	}
 
 	got := get(t, s, channel)
-	if got.Speed != 550 {
-		t.Errorf("speed = %d, want 550", got.Speed)
-	}
-	if got.LastApplied != 51 {
-		t.Errorf("lastApplied = %d, want 51", got.LastApplied)
-	}
-	if len(got.Pending) != 0 {
-		t.Errorf("pending = %d events, want none", len(got.Pending))
-	}
+	assert.Equal(t, rocket.Speed(550), got.Speed)
+	assert.Equal(t, rocket.MessageNumber(51), got.LastApplied)
+	assert.Empty(t, got.Pending)
 }
 
 func TestUpdateLockTimeout(t *testing.T) {
@@ -107,15 +158,12 @@ func TestUpdateLockTimeout(t *testing.T) {
 	record(t, s, launched(channel, 1, "Falcon-9", 500, "ARTEMIS"))
 
 	holder, err := testPool.Begin(t.Context())
-	if err != nil {
-		t.Fatalf("begin holder: %v", err)
-	}
+	require.NoError(t, err)
 	defer func() {
 		_ = holder.Rollback(context.Background())
 	}()
-	if _, err := holder.Exec(t.Context(), "SELECT 1 FROM rockets WHERE channel = $1 FOR UPDATE", channel.String()); err != nil {
-		t.Fatalf("hold lock: %v", err)
-	}
+	_, err = holder.Exec(t.Context(), "SELECT 1 FROM rockets WHERE channel = $1 FOR UPDATE", channel.String())
+	require.NoError(t, err)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -128,15 +176,10 @@ func TestUpdateLockTimeout(t *testing.T) {
 	elapsed := time.Since(started)
 
 	var pgErr *pgconn.PgError
-	if !errors.As(err, &pgErr) || pgErr.Code != "55P03" {
-		t.Fatalf("err = %v, want lock_not_available (55P03)", err)
-	}
-	if called {
-		t.Error("fn was called without the lock")
-	}
-	if elapsed > 5*time.Second {
-		t.Errorf("update took %s, want about the lock timeout", elapsed)
-	}
+	require.ErrorAs(t, err, &pgErr)
+	require.Equal(t, "55P03", pgErr.Code)
+	assert.False(t, called, "fn was called without the lock")
+	assert.LessOrEqual(t, elapsed, 5*time.Second)
 }
 
 func TestUpdateFnErrorLeavesRowUnchanged(t *testing.T) {
@@ -152,13 +195,9 @@ func TestUpdateFnErrorLeavesRowUnchanged(t *testing.T) {
 		}
 		return rocket.Result{}, failure
 	})
-	if !errors.Is(err, failure) {
-		t.Fatalf("err = %v, want %v", err, failure)
-	}
+	require.ErrorIs(t, err, failure)
 
-	if after := get(t, s, channel); !reflect.DeepEqual(after, before) {
-		t.Errorf("rocket changed after failed update:\nbefore %+v\nafter  %+v", before, after)
-	}
+	assertSnapshot(t, before, get(t, s, channel))
 }
 
 func TestUpdateShuffledDeliveryMatchesInOrder(t *testing.T) {
@@ -169,10 +208,11 @@ func TestUpdateShuffledDeliveryMatchesInOrder(t *testing.T) {
 	for _, e := range events {
 		record(t, s, e)
 	}
-	want := get(t, s, channel)
-	if want.Status != rocket.StatusExploded || want.Speed != 3000 || want.Mission != "SHUTTLE_MIR" || want.LastApplied != 7 {
-		t.Fatalf("unexpected in-order result: %+v", want)
-	}
+	inOrder := get(t, s, channel)
+	require.Equal(t, rocket.StatusExploded, inOrder.Status)
+	require.Equal(t, rocket.Speed(3000), inOrder.Speed)
+	require.Equal(t, rocket.Mission("SHUTTLE_MIR"), inOrder.Mission)
+	require.Equal(t, rocket.MessageNumber(7), inOrder.LastApplied)
 
 	reversed := slices.Clone(events)
 	slices.Reverse(reversed)
@@ -190,9 +230,7 @@ func TestUpdateShuffledDeliveryMatchesInOrder(t *testing.T) {
 			for _, e := range order {
 				record(t, s, e)
 			}
-			if got := get(t, s, channel); !reflect.DeepEqual(got, want) {
-				t.Errorf("shuffled result differs:\ngot  %+v\nwant %+v", got, want)
-			}
+			assertSnapshot(t, inOrder, get(t, s, channel))
 		})
 	}
 }
@@ -209,26 +247,21 @@ func TestUpdatePendingSurvivesBetweenCalls(t *testing.T) {
 	var pending []rocket.MessageNumber
 	err := s.Update(t.Context(), channel, func(r *rocket.Rocket) (rocket.Result, error) {
 		snapshot := r.Snapshot()
-		if snapshot.Status != rocket.StatusAwaitingLaunch || snapshot.LastApplied != 0 {
-			t.Errorf("unexpected state before launch: %+v", snapshot)
-		}
+		assert.Equal(t, rocket.StatusAwaitingLaunch, snapshot.Status)
+		assert.Equal(t, rocket.MessageNumber(0), snapshot.LastApplied)
 		for _, e := range snapshot.Pending {
 			pending = append(pending, e.Meta().Number)
 		}
 		return rocket.Result{}, nil
 	})
-	if err != nil {
-		t.Fatalf("inspect rocket: %v", err)
-	}
-	if want := []rocket.MessageNumber{2, 3, 4, 5, 6, 7}; !slices.Equal(pending, want) {
-		t.Fatalf("pending = %v, want %v", pending, want)
-	}
+	require.NoError(t, err)
+	require.Equal(t, []rocket.MessageNumber{2, 3, 4, 5, 6, 7}, pending)
 
 	record(t, s, events[0])
 	got := get(t, s, channel)
-	if got.Status != rocket.StatusExploded || got.LastApplied != 7 || len(got.Pending) != 0 {
-		t.Errorf("unexpected state after launch: %+v", got)
-	}
+	assert.Equal(t, rocket.StatusExploded, got.Status)
+	assert.Equal(t, rocket.MessageNumber(7), got.LastApplied)
+	assert.Empty(t, got.Pending)
 }
 
 func TestGetNotFound(t *testing.T) {
@@ -242,9 +275,8 @@ func TestGetNotFound(t *testing.T) {
 	}
 	for name, channel := range tests {
 		t.Run(name, func(t *testing.T) {
-			if _, err := s.Get(t.Context(), channel); !errors.Is(err, usecase.ErrNotFound) {
-				t.Errorf("err = %v, want %v", err, usecase.ErrNotFound)
-			}
+			_, err := s.Get(t.Context(), channel)
+			require.ErrorIs(t, err, usecase.ErrNotFound)
 		})
 	}
 }
@@ -273,7 +305,10 @@ func TestListSorting(t *testing.T) {
 			Mission:     rocket.Mission(sd.mission),
 		})
 		if sd.exploded {
-			record(t, s, rocket.Exploded{Metadata: rocket.Metadata{Channel: sd.channel, Number: 2, Time: baseTime.Add(sd.launch + time.Minute)}, Reason: "BOOM"})
+			record(t, s, rocket.Exploded{
+				Metadata: rocket.Metadata{Channel: sd.channel, Number: 2, Time: baseTime.Add(sd.launch + time.Minute)},
+				Reason:   "BOOM",
+			})
 		}
 	}
 	record(t, s, rocket.SpeedIncreased{Metadata: meta("00000000-0000-4000-8000-000000000000", 2), By: 1})
@@ -291,9 +326,7 @@ func TestListSorting(t *testing.T) {
 		usecase.SortByStatus:     func(a, b rocket.Snapshot) int { return cmp.Compare(a.Status, b.Status) },
 		usecase.SortByLaunchedAt: func(a, b rocket.Snapshot) int { return a.LaunchedAt.Compare(b.LaunchedAt) },
 	}
-	if len(keys) != len(usecase.SortFields) {
-		t.Fatalf("test covers %d sort fields, usecase has %d", len(keys), len(usecase.SortFields))
-	}
+	require.Len(t, keys, len(usecase.SortFields), "test must cover every sort field")
 
 	for _, field := range usecase.SortFields {
 		for _, order := range []usecase.SortOrder{usecase.Ascending, usecase.Descending} {
@@ -308,12 +341,8 @@ func TestListSorting(t *testing.T) {
 				})
 
 				got, err := s.List(t.Context(), usecase.ListOptions{Sort: field, Order: order})
-				if err != nil {
-					t.Fatalf("list: %v", err)
-				}
-				if !slices.Equal(channels(got), channels(want)) {
-					t.Errorf("order = %v, want %v", channels(got), channels(want))
-				}
+				require.NoError(t, err)
+				assert.Equal(t, channels(want), channels(got))
 			})
 		}
 	}
@@ -337,13 +366,10 @@ func TestMessagesRecordEveryMessageOnceWithItsState(t *testing.T) {
 	record(t, s, events[1])
 
 	pending := messages(t, s, channel)
-	if got := states(pending); !slices.Equal(got, []string{"2 pending", "3 pending"}) {
-		t.Fatalf("before launch = %v, want 2 and 3 pending", got)
-	}
+	require.Equal(t, []string{"2 pending", "3 pending"}, states(pending))
 	for _, m := range pending {
-		if m.ReceivedAt.IsZero() || !m.ProcessedAt.IsZero() {
-			t.Errorf("pending message %d: receivedAt %v processedAt %v", m.Event.Meta().Number, m.ReceivedAt, m.ProcessedAt)
-		}
+		assert.NotZerof(t, m.ReceivedAt, "pending message %d: receivedAt", m.Event.Meta().Number)
+		assert.Zerof(t, m.ProcessedAt, "pending message %d: processedAt", m.Event.Meta().Number)
 	}
 
 	for _, e := range append(events[3:], events[0], events[0]) {
@@ -352,16 +378,11 @@ func TestMessagesRecordEveryMessageOnceWithItsState(t *testing.T) {
 
 	all := messages(t, s, channel)
 	want := []string{"1 applied", "2 applied", "3 applied", "4 applied", "5 applied", "6 applied", "7 ignored"}
-	if got := states(all); !slices.Equal(got, want) {
-		t.Fatalf("after launch = %v, want %v", got, want)
-	}
+	require.Equal(t, want, states(all))
 	for i, m := range all {
-		if !reflect.DeepEqual(m.Event, events[i]) {
-			t.Errorf("message %d = %+v, want %+v", i+1, m.Event, events[i])
-		}
-		if m.ProcessedAt.IsZero() || m.ProcessedAt.Before(m.ReceivedAt) {
-			t.Errorf("message %d: receivedAt %v processedAt %v", i+1, m.ReceivedAt, m.ProcessedAt)
-		}
+		assertEvent(t, events[i], m.Event)
+		assert.NotZerof(t, m.ProcessedAt, "message %d: processedAt", i+1)
+		assert.Falsef(t, m.ProcessedAt.Before(m.ReceivedAt), "message %d: processedAt before receivedAt", i+1)
 	}
 }
 
@@ -379,16 +400,13 @@ func TestReplayingMessagesRebuildsRocket(t *testing.T) {
 
 	replayed := rocket.New(channel)
 	for _, m := range messages(t, s, channel) {
-		if _, err := replayed.Record(m.Event); err != nil {
-			t.Fatalf("replay message %d: %v", m.Event.Meta().Number, err)
-		}
+		_, err := replayed.Record(m.Event)
+		require.NoErrorf(t, err, "replay message %d", m.Event.Meta().Number)
 	}
 
 	got, want := replayed.Snapshot(), get(t, s, channel)
 	got.Pending, want.Pending = nil, nil
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("replayed rocket differs from stored rocket:\nreplayed %+v\nstored   %+v", got, want)
-	}
+	assertSnapshot(t, want, got)
 }
 
 func states(records []usecase.MessageRecord) []string {
@@ -402,12 +420,8 @@ func states(records []usecase.MessageRecord) []string {
 func messages(t *testing.T, s *Store, channel rocket.Channel) []usecase.MessageRecord {
 	t.Helper()
 	page, err := s.Messages(t.Context(), channel, usecase.Page{Number: 1, Size: usecase.MaxPageSize})
-	if err != nil {
-		t.Fatalf("messages: %v", err)
-	}
-	if page.TotalRecords > usecase.MaxPageSize {
-		t.Fatalf("rocket has %d messages, more than one page", page.TotalRecords)
-	}
+	require.NoError(t, err)
+	require.LessOrEqual(t, page.TotalRecords, int64(usecase.MaxPageSize), "messages must fit on one page")
 	return page.Records
 }
 
@@ -430,30 +444,23 @@ func TestMessagesPagination(t *testing.T) {
 	}
 	for _, tt := range tests {
 		got, err := s.Messages(t.Context(), channel, tt.page)
-		if err != nil {
-			t.Fatalf("messages %+v: %v", tt.page, err)
-		}
+		require.NoErrorf(t, err, "page %+v", tt.page)
 		numbers := []rocket.MessageNumber{}
 		for _, r := range got.Records {
 			numbers = append(numbers, r.Event.Meta().Number)
 		}
-		if !slices.Equal(numbers, tt.wantNumbers) || got.TotalRecords != 23 || got.Page != tt.page {
-			t.Errorf("page %+v = numbers %v, total %d, page %+v; want %v, 23", tt.page, numbers, got.TotalRecords, got.Page, tt.wantNumbers)
-		}
+		assert.Equalf(t, tt.wantNumbers, numbers, "page %+v numbers", tt.page)
+		assert.Equalf(t, int64(23), got.TotalRecords, "page %+v total", tt.page)
+		assert.Equalf(t, tt.page.Number, got.Page.Number, "page %+v number", tt.page)
+		assert.Equalf(t, tt.page.Size, got.Page.Size, "page %+v size", tt.page)
 	}
 }
 
 func TestPing(t *testing.T) {
-	if err := newTestStore(t).Ping(t.Context()); err != nil {
-		t.Fatalf("Ping on a reachable database: %v", err)
-	}
+	require.NoError(t, newTestStore(t).Ping(t.Context()))
 
 	pool, err := pgxpool.New(t.Context(), testPool.Config().ConnString())
-	if err != nil {
-		t.Fatalf("open pool: %v", err)
-	}
+	require.NoError(t, err)
 	pool.Close()
-	if err := NewStore(pool).Ping(t.Context()); err == nil {
-		t.Fatal("Ping on a closed pool: want an error, got nil")
-	}
+	require.Error(t, NewStore(pool).Ping(t.Context()))
 }

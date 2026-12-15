@@ -1,4 +1,4 @@
-package usecase_test
+package usecase
 
 import (
 	"context"
@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"rockets/internal/domain/rocket"
-	"rockets/internal/usecase"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 const (
@@ -25,7 +27,11 @@ func newFakeStore() *fakeStore {
 	return &fakeStore{rockets: map[rocket.Channel]*rocket.Rocket{}}
 }
 
-func (s *fakeStore) Update(_ context.Context, channel rocket.Channel, fn func(*rocket.Rocket) (rocket.Result, error)) error {
+func (s *fakeStore) Update(
+	_ context.Context,
+	channel rocket.Channel,
+	fn func(*rocket.Rocket) (rocket.Result, error),
+) error {
 	if s.err != nil {
 		return s.err
 	}
@@ -62,7 +68,7 @@ func exploded(channel rocket.Channel, number rocket.MessageNumber) rocket.Event 
 
 func TestIngesterReceiveReturnsDomainOutcome(t *testing.T) {
 	store := newFakeStore()
-	ingester := usecase.NewIngester(store)
+	ingester := NewIngester(store)
 
 	steps := []struct {
 		name  string
@@ -77,36 +83,30 @@ func TestIngesterReceiveReturnsDomainOutcome(t *testing.T) {
 	}
 	for _, step := range steps {
 		got, err := ingester.Receive(t.Context(), step.event)
-		if err != nil {
-			t.Fatalf("%s: Receive: %v", step.name, err)
-		}
-		if got != step.want {
-			t.Errorf("%s: outcome = %s, want %s", step.name, got, step.want)
-		}
+		require.NoError(t, err, step.name)
+		assert.Equal(t, step.want, got, step.name)
 	}
 
+	require.Contains(t, store.rockets, channelA)
 	s := store.rockets[channelA].Snapshot()
-	if s.Status != rocket.StatusExploded || s.Speed != 600 || s.LastApplied != 4 {
-		t.Errorf("snapshot = %+v, want EXPLODED at speed 600 with last message 4", s)
-	}
+	assert.Equal(t, rocket.StatusExploded, s.Status)
+	assert.Equal(t, rocket.Speed(600), s.Speed)
+	assert.Equal(t, rocket.MessageNumber(4), s.LastApplied)
 }
 
 func TestIngesterReceiveKeepsRocketsApart(t *testing.T) {
 	store := newFakeStore()
-	ingester := usecase.NewIngester(store)
+	ingester := NewIngester(store)
 
 	for _, e := range []rocket.Event{launched(channelA), launched(channelB), speedIncreased(channelB, 2, 50)} {
-		if _, err := ingester.Receive(t.Context(), e); err != nil {
-			t.Fatalf("Receive: %v", err)
-		}
+		_, err := ingester.Receive(t.Context(), e)
+		require.NoError(t, err)
 	}
 
-	if got := store.rockets[channelA].Snapshot().Speed; got != 500 {
-		t.Errorf("rocket A speed = %d, want 500", got)
-	}
-	if got := store.rockets[channelB].Snapshot().Speed; got != 550 {
-		t.Errorf("rocket B speed = %d, want 550", got)
-	}
+	require.Contains(t, store.rockets, channelA)
+	require.Contains(t, store.rockets, channelB)
+	assert.Equal(t, rocket.Speed(500), store.rockets[channelA].Snapshot().Speed)
+	assert.Equal(t, rocket.Speed(550), store.rockets[channelB].Snapshot().Speed)
 }
 
 func TestIngesterReceiveWrapsStoreError(t *testing.T) {
@@ -114,24 +114,16 @@ func TestIngesterReceiveWrapsStoreError(t *testing.T) {
 	store := newFakeStore()
 	store.err = storeErr
 
-	_, err := usecase.NewIngester(store).Receive(t.Context(), launched(channelA))
-	if !errors.Is(err, storeErr) {
-		t.Fatalf("err = %v, want it to wrap %v", err, storeErr)
-	}
-	if err.Error() == storeErr.Error() {
-		t.Errorf("err = %q, want added context", err)
-	}
+	_, err := NewIngester(store).Receive(t.Context(), launched(channelA))
+	require.ErrorIs(t, err, storeErr)
+	assert.NotEqual(t, storeErr.Error(), err.Error())
 }
 
 func TestIngesterReceivePropagatesRecordError(t *testing.T) {
 	store := newFakeStore()
 	store.override = rocket.New(channelB)
 
-	_, err := usecase.NewIngester(store).Receive(t.Context(), launched(channelA))
-	if !errors.Is(err, rocket.ErrChannelMismatch) {
-		t.Fatalf("err = %v, want ErrChannelMismatch", err)
-	}
-	if store.override.Status() != rocket.StatusAwaitingLaunch {
-		t.Errorf("status = %s, want rocket unchanged", store.override.Status())
-	}
+	_, err := NewIngester(store).Receive(t.Context(), launched(channelA))
+	require.ErrorIs(t, err, rocket.ErrChannelMismatch)
+	assert.Equal(t, rocket.StatusAwaitingLaunch, store.override.Status())
 }

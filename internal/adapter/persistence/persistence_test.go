@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 )
@@ -67,8 +68,7 @@ func run(m *testing.M) (int, error) {
 
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
-	if _, err := testPool.Exec(t.Context(), "TRUNCATE rockets CASCADE"); err != nil {
-		t.Fatalf("truncate rockets: %v", err)
-	}
+	_, err := testPool.Exec(t.Context(), "TRUNCATE rockets CASCADE")
+	require.NoError(t, err)
 	return NewStore(testPool)
 }

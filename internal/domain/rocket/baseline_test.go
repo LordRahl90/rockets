@@ -3,6 +3,8 @@ package rocket
 import (
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func meta(ch Channel, n MessageNumber) Metadata {
@@ -44,8 +46,7 @@ func flight() []Event {
 func recordAll(t *testing.T, r *Rocket, events []Event) {
 	t.Helper()
 	for _, e := range events {
-		if _, err := r.Record(e); err != nil {
-			t.Fatalf("record %d: %v", e.Meta().Number, err)
-		}
+		_, err := r.Record(e)
+		require.NoError(t, err, "record %d", e.Meta().Number)
 	}
 }

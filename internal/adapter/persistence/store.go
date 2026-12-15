@@ -37,7 +37,11 @@ func (s *Store) Ping(ctx context.Context) error {
 	return s.pool.Ping(ctx)
 }
 
-func (s *Store) Update(ctx context.Context, channel rocket.Channel, fn func(*rocket.Rocket) (rocket.Result, error)) error {
+func (s *Store) Update(
+	ctx context.Context,
+	channel rocket.Channel,
+	fn func(*rocket.Rocket) (rocket.Result, error),
+) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin transaction for rocket %s: %w", channel, err)
@@ -213,7 +217,8 @@ func (s *Store) Messages(ctx context.Context, channel rocket.Channel, page useca
 	for _, row := range rows {
 		e, err := codec.Decode(row.Payload)
 		if err != nil {
-			return usecase.MessagePage{}, fmt.Errorf("decode message %d of rocket %s: %w", row.MessageNumber, channel, err)
+			return usecase.MessagePage{}, fmt.Errorf("decode message %d of rocket %s: %w",
+				row.MessageNumber, channel, err)
 		}
 		result.Records = append(result.Records, usecase.MessageRecord{
 			Event:       e,
