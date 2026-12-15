@@ -102,7 +102,7 @@ func ParsePage(number, size string) (Page, error) {
 	if size != "" {
 		n, err := strconv.Atoi(size)
 		if err != nil || n < 1 || n > MaxPageSize {
-			return Page{}, fmt.Errorf("%w: pageSize must be a whole number from 1 to %d, got %q", ErrInvalidPage, MaxPageSize, size)
+			return Page{}, fmt.Errorf("%w: limit must be a whole number from 1 to %d, got %q", ErrInvalidPage, MaxPageSize, size)
 		}
 		p.Size = n
 	}

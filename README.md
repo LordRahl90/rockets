@@ -48,7 +48,7 @@ To run the API outside Docker against the compose database: `make run`.
 | `POST` | `/messages` | Receive a rocket message. `200 {"outcome": "applied" \| "buffered" \| "duplicate" \| "ignored"}`, `400` invalid message, `413` body over 1 MiB, `503` storage unavailable (the sender retries) |
 | `GET` | `/rockets?sort=<field>&order=<asc\|desc>` | All launched rockets. `sort`: `channel` (default), `type`, `speed`, `mission`, `status`, `launchedAt` |
 | `GET` | `/rockets/{channel}` | One rocket. `404` if unknown or not launched yet |
-| `GET` | `/rockets/{channel}/messages?page=<n>&pageSize=<n>` | Messages received for a launched rocket, in message-number order, with their `state` (`pending`, `applied`, `ignored`), `receivedAt` and `processedAt`. Paginated: `page` defaults to 1, `pageSize` defaults to and is capped at 100. `400` for an invalid page, `404` if unknown or not launched yet |
+| `GET` | `/rockets/{channel}/messages?page=<n>&limit=<n>` | Messages received for a launched rocket, in message-number order, with their `state` (`pending`, `applied`, `ignored`), `receivedAt` and `processedAt`. Paginated: `page` defaults to 1, `limit` (messages per page) defaults to and is capped at 100. `400` for an invalid page, `404` if unknown or not launched yet |
 | `GET` | `/swagger/index.html` | API docs |
 
 Example rocket:
@@ -66,7 +66,7 @@ Example rocket:
 }
 ```
 
-Example message page (`GET /rockets/{channel}/messages?pageSize=2`):
+Example message page (`GET /rockets/{channel}/messages?limit=2`):
 
 ```json
 {

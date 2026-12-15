@@ -207,7 +207,7 @@ const docTemplate = `{
                         "type": "integer",
                         "default": 100,
                         "description": "Messages per page",
-                        "name": "pageSize",
+                        "name": "limit",
                         "in": "query"
                     }
                 ],

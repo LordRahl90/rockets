@@ -345,7 +345,7 @@ func TestListRocketMessages(t *testing.T) {
 
 func TestListRocketMessagesPageParameters(t *testing.T) {
 	q := &fakeQueries{total: 250}
-	rec := serve(t, nil, q, http.MethodGet, "/rockets/"+channel+"/messages?page=3&pageSize=50", "")
+	rec := serve(t, nil, q, http.MethodGet, "/rockets/"+channel+"/messages?page=3&limit=50", "")
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body)
@@ -372,8 +372,8 @@ func TestListRocketMessagesErrors(t *testing.T) {
 	}{
 		{"invalid channel", "/rockets/not-a-uuid/messages", nil, http.StatusBadRequest},
 		{"page zero", "/rockets/" + channel + "/messages?page=0", nil, http.StatusBadRequest},
-		{"page size over max", "/rockets/" + channel + "/messages?pageSize=101", nil, http.StatusBadRequest},
-		{"page size not a number", "/rockets/" + channel + "/messages?pageSize=all", nil, http.StatusBadRequest},
+		{"limit over max", "/rockets/" + channel + "/messages?limit=101", nil, http.StatusBadRequest},
+		{"limit not a number", "/rockets/" + channel + "/messages?limit=all", nil, http.StatusBadRequest},
 		{"unknown rocket", "/rockets/" + channel + "/messages", app.ErrNotFound, http.StatusNotFound},
 		{"store failure", "/rockets/" + channel + "/messages", errors.New("database down"), http.StatusServiceUnavailable},
 	}
