@@ -83,11 +83,12 @@ func (r *Rocket) Record(e Event) (Result, error) {
 	r.pending[meta.Number] = e
 	result := Result{Outcome: OutcomeBuffered}
 	for {
-		next, ok := r.pending[r.lastApplied+1]
-		if !ok {
+		current := r.lastApplied + 1
+		next, ok := r.pending[current]
+		if !ok { // lastApplied+1 isn't available, so we bail
 			break
 		}
-		delete(r.pending, r.lastApplied+1)
+		delete(r.pending, current) // we remove the current value
 		r.lastApplied++
 
 		outcome := r.transition(next, &result)
@@ -173,7 +174,8 @@ func Restore(s Snapshot) (*Rocket, error) {
 	for _, e := range s.Pending {
 		meta := e.Meta()
 		if meta.Channel != s.Channel || meta.Number <= s.LastApplied {
-			return nil, fmt.Errorf("%w: pending message %d does not fit rocket %s at %d", ErrInvalidSnapshot, meta.Number, s.Channel, s.LastApplied)
+			return nil, fmt.Errorf("%w: pending message %d does not fit rocket %s at %d",
+				ErrInvalidSnapshot, meta.Number, s.Channel, s.LastApplied)
 		}
 		if _, exists := r.pending[meta.Number]; exists {
 			return nil, fmt.Errorf("%w: pending message %d appears twice", ErrInvalidSnapshot, meta.Number)

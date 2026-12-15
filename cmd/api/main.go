@@ -75,8 +75,10 @@ func run() error {
 
 	store := persistence.NewStore(pool)
 	server := &http.Server{
-		Addr:              ":" + cfg.port,
-		Handler:           httpapi.NewRouter(usecase.NewIngester(store), usecase.NewQueries(store), store),
+		Addr: ":" + cfg.port,
+		Handler: httpapi.NewRouter(
+			usecase.NewIngester(store),
+			usecase.NewQueries(store), store),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -104,9 +106,13 @@ func run() error {
 	return nil
 }
 
-func migrate(ctx context.Context, pool *pgxpool.Pool) error {
+func migrate(ctx context.Context, pool *pgxpool.Pool) (err error) {
 	db := stdlib.OpenDBFromPool(pool)
-	defer func() { _ = db.Close() }()
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil && err == nil {
+			err = fmt.Errorf("close migration connection: %w", closeErr)
+		}
+	}()
 	if err := migrations.Up(ctx, db); err != nil {
 		return fmt.Errorf("apply migrations: %w", err)
 	}

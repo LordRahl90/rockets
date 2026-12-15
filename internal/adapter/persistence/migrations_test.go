@@ -1,52 +1,53 @@
 package persistence
 
 import (
-	"fmt"
-	"slices"
 	"testing"
 
 	"rockets/internal/adapter/persistence/migrations"
 
 	"github.com/pressly/goose/v3"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestMigrationsUpDownUp(t *testing.T) {
 	newTestStore(t)
 	ctx := t.Context()
 
-	assertVersion(t, 2)
-	if err := migrations.DownTo(ctx, testDB, 0); err != nil {
-		t.Fatalf("down to 0: %v", err)
-	}
-	assertVersion(t, 0)
+	assert.Equal(t, int64(2), version(t))
+
+	require.NoError(t, migrations.DownTo(ctx, testDB, 0))
+	assert.Equal(t, int64(0), version(t))
 	var exists bool
-	if err := testDB.QueryRowContext(ctx, "SELECT to_regclass('rockets') IS NOT NULL").Scan(&exists); err != nil {
-		t.Fatalf("check table: %v", err)
-	}
-	if exists {
-		t.Fatal("rockets table still exists after down")
-	}
-	if err := migrations.Up(ctx, testDB); err != nil {
-		t.Fatalf("up: %v", err)
-	}
-	assertVersion(t, 2)
-	if err := migrations.Redo(ctx, testDB); err != nil {
-		t.Fatalf("redo: %v", err)
-	}
-	assertVersion(t, 2)
+	require.NoError(t, testDB.QueryRowContext(ctx, "SELECT to_regclass('rockets') IS NOT NULL").Scan(&exists))
+	assert.False(t, exists, "rockets table still exists after down")
+
+	require.NoError(t, migrations.Up(ctx, testDB))
+	assert.Equal(t, int64(2), version(t))
+
+	require.NoError(t, migrations.Redo(ctx, testDB))
+	assert.Equal(t, int64(2), version(t))
 
 	statuses, err := migrations.Status(ctx, testDB)
-	if err != nil {
-		t.Fatalf("status: %v", err)
-	}
-	if len(statuses) != 2 {
-		t.Fatalf("unexpected status: %+v", statuses)
-	}
+	require.NoError(t, err)
+	got := make([]migrationState, 0, len(statuses))
 	for _, status := range statuses {
-		if status.State != goose.StateApplied {
-			t.Fatalf("unexpected status: %+v", statuses)
-		}
+		got = append(got, migrationState{
+			Version: status.Source.Version,
+			State:   status.State,
+		})
 	}
+	want := []migrationState{
+		{
+			Version: 1,
+			State:   goose.StateApplied,
+		},
+		{
+			Version: 2,
+			State:   goose.StateApplied,
+		},
+	}
+	assert.Equal(t, want, got)
 }
 
 func TestMigrationMovesPendingMessages(t *testing.T) {
@@ -58,61 +59,62 @@ func TestMigrationMovesPendingMessages(t *testing.T) {
 		{"metadata": {"channel": "` + channel + `", "messageNumber": 2, "messageTime": "2026-12-01T10:00:02Z", "messageType": "RocketMissionChanged"}, "message": {"newMission": "SHUTTLE_MIR"}}
 	]`
 
-	if err := migrations.DownTo(ctx, testDB, 1); err != nil {
-		t.Fatalf("down to 1: %v", err)
-	}
-	if _, err := testDB.ExecContext(ctx, "INSERT INTO rockets (channel, pending) VALUES ($1, $2)", channel, pending); err != nil {
-		t.Fatalf("insert rocket with pending messages: %v", err)
-	}
-	if err := migrations.Up(ctx, testDB); err != nil {
-		t.Fatalf("up: %v", err)
-	}
+	require.NoError(t, migrations.DownTo(ctx, testDB, 1))
+	_, err := testDB.ExecContext(ctx, "INSERT INTO rockets (channel, pending) VALUES ($1, $2)", channel, pending)
+	require.NoError(t, err)
+	require.NoError(t, migrations.Up(ctx, testDB))
 
-	rows, err := testDB.QueryContext(ctx, "SELECT message_number, message_type, state FROM rocket_messages WHERE channel = $1 ORDER BY message_number", channel)
-	if err != nil {
-		t.Fatalf("query rocket_messages: %v", err)
-	}
+	rows, err := testDB.QueryContext(
+		ctx,
+		"SELECT message_number, message_type, state FROM rocket_messages WHERE channel = $1 ORDER BY message_number",
+		channel,
+	)
+	require.NoError(t, err)
 	defer func() { _ = rows.Close() }()
-	var got []string
+	var got []messageRow
 	for rows.Next() {
-		var number int64
-		var kind, state string
-		if err := rows.Scan(&number, &kind, &state); err != nil {
-			t.Fatalf("scan: %v", err)
-		}
-		got = append(got, fmt.Sprintf("%d %s %s", number, kind, state))
+		var row messageRow
+		require.NoError(t, rows.Scan(&row.Number, &row.Kind, &row.State))
+		got = append(got, row)
 	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("rows: %v", err)
+	require.NoError(t, rows.Err())
+	want := []messageRow{
+		{
+			Number: 2,
+			Kind:   "RocketMissionChanged",
+			State:  "pending",
+		},
+		{
+			Number: 3,
+			Kind:   "RocketSpeedIncreased",
+			State:  "pending",
+		},
 	}
-	want := []string{"2 RocketMissionChanged pending", "3 RocketSpeedIncreased pending"}
-	if !slices.Equal(got, want) {
-		t.Fatalf("rocket_messages = %v, want %v", got, want)
-	}
+	assert.Equal(t, want, got)
 
-	if err := migrations.DownTo(ctx, testDB, 1); err != nil {
-		t.Fatalf("down to 1: %v", err)
-	}
+	require.NoError(t, migrations.DownTo(ctx, testDB, 1))
 	var numbers string
-	err = testDB.QueryRowContext(ctx, "SELECT string_agg(m -> 'metadata' ->> 'messageNumber', ',') FROM rockets, jsonb_array_elements(pending) AS m WHERE channel = $1", channel).Scan(&numbers)
-	if err != nil {
-		t.Fatalf("read pending after down: %v", err)
-	}
-	if numbers != "2,3" {
-		t.Errorf("pending after down = %q, want 2,3", numbers)
-	}
-	if err := migrations.Up(ctx, testDB); err != nil {
-		t.Fatalf("up: %v", err)
-	}
+	err = testDB.QueryRowContext(ctx, "SELECT string_agg(m -> 'metadata' ->> 'messageNumber', ',') FROM rockets, jsonb_array_elements(pending) AS m WHERE channel = $1", channel).
+		Scan(&numbers)
+	require.NoError(t, err)
+	assert.Equal(t, "2,3", numbers)
+	require.NoError(t, migrations.Up(ctx, testDB))
 }
 
-func assertVersion(t *testing.T, want int64) {
+func version(t *testing.T) int64 {
 	t.Helper()
 	got, err := migrations.Version(t.Context(), testDB)
-	if err != nil {
-		t.Fatalf("version: %v", err)
-	}
-	if got != want {
-		t.Fatalf("version = %d, want %d", got, want)
-	}
+	require.NoError(t, err)
+	return got
+}
+
+type migrationState struct {
+	Version int64
+	State   goose.State
+}
+
+type messageRow struct {
+	Number int64
+	Kind   string
+	State  string
 }
