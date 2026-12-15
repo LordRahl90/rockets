@@ -83,11 +83,12 @@ func (r *Rocket) Record(e Event) (Result, error) {
 	r.pending[meta.Number] = e
 	result := Result{Outcome: OutcomeBuffered}
 	for {
-		next, ok := r.pending[r.lastApplied+1]
-		if !ok {
+		current := r.lastApplied + 1
+		next, ok := r.pending[current]
+		if !ok { // lastApplied+1 isn't available, so we bail
 			break
 		}
-		delete(r.pending, r.lastApplied+1)
+		delete(r.pending, current) // we remove the current value
 		r.lastApplied++
 
 		outcome := r.transition(next, &result)

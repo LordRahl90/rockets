@@ -1,4 +1,4 @@
-package rocket_test
+package rocket
 
 import (
 	"errors"
@@ -8,75 +8,28 @@ import (
 	"slices"
 	"testing"
 	"time"
-
-	"rockets/internal/domain/rocket"
 )
 
 const (
-	channelA = rocket.Channel("193270a9-c9cf-404a-8f83-838e71d9ae67")
-	channelB = rocket.Channel("467cbde6-01a1-5883-b6df-9bb52c2a468d")
+	channelA = Channel("193270a9-c9cf-404a-8f83-838e71d9ae67")
+	channelB = Channel("467cbde6-01a1-5883-b6df-9bb52c2a468d")
 )
 
 var baseTime = time.Date(2026, 12, 13, 6, 42, 0, 0, time.UTC)
 
-func meta(ch rocket.Channel, n rocket.MessageNumber) rocket.Metadata {
-	return rocket.Metadata{Channel: ch, Number: n, Time: baseTime.Add(time.Duration(n) * time.Second)}
-}
-
-func launched(ch rocket.Channel, n rocket.MessageNumber, speed rocket.Speed) rocket.Launched {
-	return rocket.Launched{Metadata: meta(ch, n), Type: "Falcon-9", LaunchSpeed: speed, Mission: "ARTEMIS"}
-}
-
-func increased(ch rocket.Channel, n rocket.MessageNumber, by rocket.Speed) rocket.SpeedIncreased {
-	return rocket.SpeedIncreased{Metadata: meta(ch, n), By: by}
-}
-
-func decreased(ch rocket.Channel, n rocket.MessageNumber, by rocket.Speed) rocket.SpeedDecreased {
-	return rocket.SpeedDecreased{Metadata: meta(ch, n), By: by}
-}
-
-func missionChanged(ch rocket.Channel, n rocket.MessageNumber, m rocket.Mission) rocket.MissionChanged {
-	return rocket.MissionChanged{Metadata: meta(ch, n), NewMission: m}
-}
-
-func exploded(ch rocket.Channel, n rocket.MessageNumber) rocket.Exploded {
-	return rocket.Exploded{Metadata: meta(ch, n), Reason: "PRESSURE_VESSEL_FAILURE"}
-}
-
-func flight() []rocket.Event {
-	return []rocket.Event{
-		launched(channelA, 1, 500),
-		increased(channelA, 2, 3000),
-		decreased(channelA, 3, 1500),
-		missionChanged(channelA, 4, "SHUTTLE_MIR"),
-		increased(channelA, 5, 200),
-		decreased(channelA, 6, 100),
-		exploded(channelA, 7),
-	}
-}
-
-func recordAll(t *testing.T, r *rocket.Rocket, events []rocket.Event) {
-	t.Helper()
-	for _, e := range events {
-		if _, err := r.Record(e); err != nil {
-			t.Fatalf("record %d: %v", e.Meta().Number, err)
-		}
-	}
-}
-
 func TestRecordProducesSameStateInAnyOrder(t *testing.T) {
-	inOrder := rocket.New(channelA)
+	inOrder := New(channelA)
 	recordAll(t, inOrder, flight())
 	want := inOrder.Snapshot()
 
-	if want.Status != rocket.StatusExploded || want.Speed != 2100 || want.Mission != "SHUTTLE_MIR" {
+	if want.Status != StatusExploded || want.Speed != 2100 || want.Mission != "SHUTTLE_MIR" {
 		t.Fatalf("unexpected in-order state: %+v", want)
 	}
 
 	reversed := flight()
 	slices.Reverse(reversed)
 
-	orders := map[string][]rocket.Event{"reversed": reversed}
+	orders := map[string][]Event{"reversed": reversed}
 	for seed := range uint64(20) {
 		events := flight()
 		rand.New(rand.NewPCG(seed, seed)).Shuffle(len(events), func(i, j int) {
@@ -87,7 +40,7 @@ func TestRecordProducesSameStateInAnyOrder(t *testing.T) {
 
 	for name, events := range orders {
 		t.Run(name, func(t *testing.T) {
-			r := rocket.New(channelA)
+			r := New(channelA)
 			recordAll(t, r, events)
 			assertSnapshot(t, r.Snapshot(), want)
 		})
@@ -95,13 +48,13 @@ func TestRecordProducesSameStateInAnyOrder(t *testing.T) {
 }
 
 func TestRecordIgnoresDuplicates(t *testing.T) {
-	r := rocket.New(channelA)
+	r := New(channelA)
 	for _, e := range flight()[:4] {
 		first, err := r.Record(e)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if first.Outcome != rocket.OutcomeApplied {
+		if first.Outcome != OutcomeApplied {
 			t.Fatalf("message %d: outcome %s, want applied", e.Meta().Number, first.Outcome)
 		}
 		before := r.Snapshot()
@@ -110,7 +63,7 @@ func TestRecordIgnoresDuplicates(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if again.Outcome != rocket.OutcomeDuplicate || len(again.Applied) != 0 {
+		if again.Outcome != OutcomeDuplicate || len(again.Applied) != 0 {
 			t.Fatalf("message %d redelivered: %+v, want duplicate", e.Meta().Number, again)
 		}
 		assertSnapshot(t, r.Snapshot(), before)
@@ -118,16 +71,16 @@ func TestRecordIgnoresDuplicates(t *testing.T) {
 }
 
 func TestRecordIgnoresDuplicateOfPendingMessage(t *testing.T) {
-	r := rocket.New(channelA)
+	r := New(channelA)
 	e := increased(channelA, 3, 10)
 
 	first, _ := r.Record(e)
 	second, _ := r.Record(e)
 
-	if first.Outcome != rocket.OutcomeBuffered {
+	if first.Outcome != OutcomeBuffered {
 		t.Fatalf("first outcome %s, want buffered", first.Outcome)
 	}
-	if second.Outcome != rocket.OutcomeDuplicate {
+	if second.Outcome != OutcomeDuplicate {
 		t.Fatalf("second outcome %s, want duplicate", second.Outcome)
 	}
 	if got := len(r.Snapshot().Pending); got != 1 {
@@ -136,15 +89,15 @@ func TestRecordIgnoresDuplicateOfPendingMessage(t *testing.T) {
 }
 
 func TestRecordBuffersUntilGapIsFilled(t *testing.T) {
-	r := rocket.New(channelA)
-	recordAll(t, r, []rocket.Event{launched(channelA, 1, 100)})
+	r := New(channelA)
+	recordAll(t, r, []Event{launched(channelA, 1, 100)})
 
-	for _, e := range []rocket.Event{increased(channelA, 3, 10), increased(channelA, 4, 20), increased(channelA, 5, 30)} {
+	for _, e := range []Event{increased(channelA, 3, 10), increased(channelA, 4, 20), increased(channelA, 5, 30)} {
 		res, err := r.Record(e)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.Outcome != rocket.OutcomeBuffered {
+		if res.Outcome != OutcomeBuffered {
 			t.Fatalf("message %d: outcome %s, want buffered", e.Meta().Number, res.Outcome)
 		}
 	}
@@ -156,11 +109,11 @@ func TestRecordBuffersUntilGapIsFilled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Outcome != rocket.OutcomeApplied || len(res.Applied) != 4 {
+	if res.Outcome != OutcomeApplied || len(res.Applied) != 4 {
 		t.Fatalf("gap fill result: outcome %s, applied %d; want applied, 4", res.Outcome, len(res.Applied))
 	}
 	for i, e := range res.Applied {
-		if want := rocket.MessageNumber(i + 2); e.Meta().Number != want {
+		if want := MessageNumber(i + 2); e.Meta().Number != want {
 			t.Fatalf("applied[%d] = message %d, want %d", i, e.Meta().Number, want)
 		}
 	}
@@ -170,83 +123,83 @@ func TestRecordBuffersUntilGapIsFilled(t *testing.T) {
 }
 
 func TestSpeedChangeBeforeLaunchIsHeldThenApplied(t *testing.T) {
-	r := rocket.New(channelA)
+	r := New(channelA)
 
 	res, err := r.Record(increased(channelA, 2, 250))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Outcome != rocket.OutcomeBuffered || r.Status() != rocket.StatusAwaitingLaunch {
+	if res.Outcome != OutcomeBuffered || r.Status() != StatusAwaitingLaunch {
 		t.Fatalf("before launch: outcome %s, status %s", res.Outcome, r.Status())
 	}
 	if r.Status().Visible() {
 		t.Fatal("rocket awaiting launch must not be visible")
 	}
 
-	recordAll(t, r, []rocket.Event{launched(channelA, 1, 500)})
+	recordAll(t, r, []Event{launched(channelA, 1, 500)})
 
-	if s := r.Snapshot(); s.Status != rocket.StatusInFlight || s.Speed != 750 || len(s.Pending) != 0 {
+	if s := r.Snapshot(); s.Status != StatusInFlight || s.Speed != 750 || len(s.Pending) != 0 {
 		t.Fatalf("after launch: %+v", s)
 	}
 }
 
 func TestTransitions(t *testing.T) {
-	type setup func() *rocket.Rocket
+	type setup func() *Rocket
 
-	awaiting := func() *rocket.Rocket { return rocket.New(channelA) }
-	inFlight := func() *rocket.Rocket {
-		r := rocket.New(channelA)
+	awaiting := func() *Rocket { return New(channelA) }
+	inFlight := func() *Rocket {
+		r := New(channelA)
 		_, _ = r.Record(launched(channelA, 1, 1000))
 		return r
 	}
-	blownUp := func() *rocket.Rocket {
+	blownUp := func() *Rocket {
 		r := inFlight()
 		_, _ = r.Record(exploded(channelA, 2))
 		return r
 	}
 
-	events := map[rocket.Kind]func(n rocket.MessageNumber) rocket.Event{
-		rocket.KindLaunched:       func(n rocket.MessageNumber) rocket.Event { return launched(channelA, n, 7) },
-		rocket.KindSpeedIncreased: func(n rocket.MessageNumber) rocket.Event { return increased(channelA, n, 100) },
-		rocket.KindSpeedDecreased: func(n rocket.MessageNumber) rocket.Event { return decreased(channelA, n, 100) },
-		rocket.KindMissionChanged: func(n rocket.MessageNumber) rocket.Event { return missionChanged(channelA, n, "GEMINI") },
-		rocket.KindExploded:       func(n rocket.MessageNumber) rocket.Event { return exploded(channelA, n) },
+	events := map[Kind]func(n MessageNumber) Event{
+		KindLaunched:       func(n MessageNumber) Event { return launched(channelA, n, 7) },
+		KindSpeedIncreased: func(n MessageNumber) Event { return increased(channelA, n, 100) },
+		KindSpeedDecreased: func(n MessageNumber) Event { return decreased(channelA, n, 100) },
+		KindMissionChanged: func(n MessageNumber) Event { return missionChanged(channelA, n, "GEMINI") },
+		KindExploded:       func(n MessageNumber) Event { return exploded(channelA, n) },
 	}
 
 	tests := []struct {
 		from    string
 		setup   setup
-		kind    rocket.Kind
+		kind    Kind
 		allowed bool
-		want    func(t *testing.T, s rocket.Snapshot)
+		want    func(t *testing.T, s Snapshot)
 	}{
-		{"awaiting", awaiting, rocket.KindLaunched, true, func(t *testing.T, s rocket.Snapshot) {
-			expect(t, s.Status == rocket.StatusInFlight && s.Speed == 7 && s.Type == "Falcon-9" && s.Mission == "ARTEMIS" && !s.LaunchedAt.IsZero(), s)
+		{"awaiting", awaiting, KindLaunched, true, func(t *testing.T, s Snapshot) {
+			expect(t, s.Status == StatusInFlight && s.Speed == 7 && s.Type == "Falcon-9" && s.Mission == "ARTEMIS" && !s.LaunchedAt.IsZero(), s)
 		}},
-		{"awaiting", awaiting, rocket.KindSpeedIncreased, false, nil},
-		{"awaiting", awaiting, rocket.KindSpeedDecreased, false, nil},
-		{"awaiting", awaiting, rocket.KindMissionChanged, false, nil},
-		{"awaiting", awaiting, rocket.KindExploded, false, nil},
+		{"awaiting", awaiting, KindSpeedIncreased, false, nil},
+		{"awaiting", awaiting, KindSpeedDecreased, false, nil},
+		{"awaiting", awaiting, KindMissionChanged, false, nil},
+		{"awaiting", awaiting, KindExploded, false, nil},
 
-		{"in flight", inFlight, rocket.KindLaunched, false, nil},
-		{"in flight", inFlight, rocket.KindSpeedIncreased, true, func(t *testing.T, s rocket.Snapshot) {
-			expect(t, s.Status == rocket.StatusInFlight && s.Speed == 1100, s)
+		{"in flight", inFlight, KindLaunched, false, nil},
+		{"in flight", inFlight, KindSpeedIncreased, true, func(t *testing.T, s Snapshot) {
+			expect(t, s.Status == StatusInFlight && s.Speed == 1100, s)
 		}},
-		{"in flight", inFlight, rocket.KindSpeedDecreased, true, func(t *testing.T, s rocket.Snapshot) {
-			expect(t, s.Status == rocket.StatusInFlight && s.Speed == 900, s)
+		{"in flight", inFlight, KindSpeedDecreased, true, func(t *testing.T, s Snapshot) {
+			expect(t, s.Status == StatusInFlight && s.Speed == 900, s)
 		}},
-		{"in flight", inFlight, rocket.KindMissionChanged, true, func(t *testing.T, s rocket.Snapshot) {
-			expect(t, s.Status == rocket.StatusInFlight && s.Mission == "GEMINI", s)
+		{"in flight", inFlight, KindMissionChanged, true, func(t *testing.T, s Snapshot) {
+			expect(t, s.Status == StatusInFlight && s.Mission == "GEMINI", s)
 		}},
-		{"in flight", inFlight, rocket.KindExploded, true, func(t *testing.T, s rocket.Snapshot) {
-			expect(t, s.Status == rocket.StatusExploded && s.ExplosionReason == "PRESSURE_VESSEL_FAILURE" && s.Speed == 1000 && s.Mission == "ARTEMIS", s)
+		{"in flight", inFlight, KindExploded, true, func(t *testing.T, s Snapshot) {
+			expect(t, s.Status == StatusExploded && s.ExplosionReason == "PRESSURE_VESSEL_FAILURE" && s.Speed == 1000 && s.Mission == "ARTEMIS", s)
 		}},
 
-		{"exploded", blownUp, rocket.KindLaunched, false, nil},
-		{"exploded", blownUp, rocket.KindSpeedIncreased, false, nil},
-		{"exploded", blownUp, rocket.KindSpeedDecreased, false, nil},
-		{"exploded", blownUp, rocket.KindMissionChanged, false, nil},
-		{"exploded", blownUp, rocket.KindExploded, false, nil},
+		{"exploded", blownUp, KindLaunched, false, nil},
+		{"exploded", blownUp, KindSpeedIncreased, false, nil},
+		{"exploded", blownUp, KindSpeedDecreased, false, nil},
+		{"exploded", blownUp, KindMissionChanged, false, nil},
+		{"exploded", blownUp, KindExploded, false, nil},
 	}
 
 	for _, tt := range tests {
@@ -254,7 +207,7 @@ func TestTransitions(t *testing.T) {
 			r := tt.setup()
 			before := r.Snapshot()
 			n := before.LastApplied + 1
-			if tt.from == "awaiting" && tt.kind != rocket.KindLaunched {
+			if tt.from == "awaiting" && tt.kind != KindLaunched {
 				n = 1
 			}
 
@@ -268,7 +221,7 @@ func TestTransitions(t *testing.T) {
 				t.Fatalf("lastApplied = %d, want %d", after.LastApplied, n)
 			}
 			if !tt.allowed {
-				if res.Outcome != rocket.OutcomeIgnored || len(res.Ignored) != 1 || res.Ignored[0].Status != before.Status {
+				if res.Outcome != OutcomeIgnored || len(res.Ignored) != 1 || res.Ignored[0].Status != before.Status {
 					t.Fatalf("result %+v, want one ignored event from %s", res, before.Status)
 				}
 				before.LastApplied = n
@@ -276,7 +229,7 @@ func TestTransitions(t *testing.T) {
 				assertSnapshot(t, after, before)
 				return
 			}
-			if res.Outcome != rocket.OutcomeApplied || len(res.Ignored) != 0 {
+			if res.Outcome != OutcomeApplied || len(res.Ignored) != 0 {
 				t.Fatalf("result %+v, want applied", res)
 			}
 			tt.want(t, after)
@@ -285,14 +238,14 @@ func TestTransitions(t *testing.T) {
 }
 
 func TestEventsAfterExplosionAreIgnoredAndStreamKeepsFlowing(t *testing.T) {
-	r := rocket.New(channelA)
-	recordAll(t, r, []rocket.Event{launched(channelA, 1, 500), exploded(channelA, 2)})
+	r := New(channelA)
+	recordAll(t, r, []Event{launched(channelA, 1, 500), exploded(channelA, 2)})
 
 	res, err := r.Record(increased(channelA, 4, 100))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Outcome != rocket.OutcomeBuffered {
+	if res.Outcome != OutcomeBuffered {
 		t.Fatalf("outcome %s, want buffered", res.Outcome)
 	}
 
@@ -303,14 +256,14 @@ func TestEventsAfterExplosionAreIgnoredAndStreamKeepsFlowing(t *testing.T) {
 	if len(res.Ignored) != 2 || len(res.Applied) != 0 {
 		t.Fatalf("result %+v, want 2 ignored", res)
 	}
-	if s := r.Snapshot(); s.LastApplied != 4 || s.Speed != 500 || s.Mission != "ARTEMIS" || s.Status != rocket.StatusExploded {
+	if s := r.Snapshot(); s.LastApplied != 4 || s.Speed != 500 || s.Mission != "ARTEMIS" || s.Status != StatusExploded {
 		t.Fatalf("state %+v", s)
 	}
 }
 
 func TestSpeedNeverGoesBelowZero(t *testing.T) {
-	r := rocket.New(channelA)
-	recordAll(t, r, []rocket.Event{launched(channelA, 1, 100), decreased(channelA, 2, 5000)})
+	r := New(channelA)
+	recordAll(t, r, []Event{launched(channelA, 1, 100), decreased(channelA, 2, 5000)})
 
 	if got := r.Snapshot().Speed; got != 0 {
 		t.Fatalf("speed = %d, want 0", got)
@@ -318,17 +271,17 @@ func TestSpeedNeverGoesBelowZero(t *testing.T) {
 }
 
 func TestSpeedIncreaseSaturates(t *testing.T) {
-	if got := rocket.Speed(math.MaxInt64 - 1).Increase(10); got != math.MaxInt64 {
+	if got := Speed(math.MaxInt64 - 1).Increase(10); got != math.MaxInt64 {
 		t.Fatalf("speed = %d, want MaxInt64", got)
 	}
 }
 
 func TestRecordRejectsEventForAnotherRocket(t *testing.T) {
-	r := rocket.New(channelA)
+	r := New(channelA)
 
 	_, err := r.Record(launched(channelB, 1, 100))
 
-	if !errors.Is(err, rocket.ErrChannelMismatch) {
+	if !errors.Is(err, ErrChannelMismatch) {
 		t.Fatalf("err = %v, want ErrChannelMismatch", err)
 	}
 	if s := r.Snapshot(); s.LastApplied != 0 || len(s.Pending) != 0 {
@@ -337,11 +290,11 @@ func TestRecordRejectsEventForAnotherRocket(t *testing.T) {
 }
 
 func TestSnapshotRestoreRoundTrip(t *testing.T) {
-	r := rocket.New(channelA)
-	recordAll(t, r, []rocket.Event{launched(channelA, 1, 500), increased(channelA, 2, 10), decreased(channelA, 5, 3), increased(channelA, 4, 7)})
+	r := New(channelA)
+	recordAll(t, r, []Event{launched(channelA, 1, 500), increased(channelA, 2, 10), decreased(channelA, 5, 3), increased(channelA, 4, 7)})
 	snap := r.Snapshot()
 
-	restored, err := rocket.Restore(snap)
+	restored, err := Restore(snap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,22 +309,22 @@ func TestSnapshotRestoreRoundTrip(t *testing.T) {
 }
 
 func TestRestoreRejectsInvalidSnapshots(t *testing.T) {
-	valid := func() rocket.Snapshot {
-		r := rocket.New(channelA)
+	valid := func() Snapshot {
+		r := New(channelA)
 		_, _ = r.Record(launched(channelA, 1, 500))
 		return r.Snapshot()
 	}
 
-	tests := map[string]func(s *rocket.Snapshot){
-		"unknown status":         func(s *rocket.Snapshot) { s.Status = "ORBITING" },
-		"bad channel":            func(s *rocket.Snapshot) { s.Channel = "not-a-uuid" },
-		"negative speed":         func(s *rocket.Snapshot) { s.Speed = -1 },
-		"launched without type":  func(s *rocket.Snapshot) { s.Type = "" },
-		"exploded without cause": func(s *rocket.Snapshot) { s.Status = rocket.StatusExploded },
-		"stale pending":          func(s *rocket.Snapshot) { s.Pending = []rocket.Event{increased(channelA, 1, 1)} },
-		"foreign pending":        func(s *rocket.Snapshot) { s.Pending = []rocket.Event{increased(channelB, 3, 1)} },
-		"repeated pending": func(s *rocket.Snapshot) {
-			s.Pending = []rocket.Event{increased(channelA, 3, 1), decreased(channelA, 3, 1)}
+	tests := map[string]func(s *Snapshot){
+		"unknown status":         func(s *Snapshot) { s.Status = "ORBITING" },
+		"bad channel":            func(s *Snapshot) { s.Channel = "not-a-uuid" },
+		"negative speed":         func(s *Snapshot) { s.Speed = -1 },
+		"launched without type":  func(s *Snapshot) { s.Type = "" },
+		"exploded without cause": func(s *Snapshot) { s.Status = StatusExploded },
+		"stale pending":          func(s *Snapshot) { s.Pending = []Event{increased(channelA, 1, 1)} },
+		"foreign pending":        func(s *Snapshot) { s.Pending = []Event{increased(channelB, 3, 1)} },
+		"repeated pending": func(s *Snapshot) {
+			s.Pending = []Event{increased(channelA, 3, 1), decreased(channelA, 3, 1)}
 		},
 	}
 
@@ -379,7 +332,7 @@ func TestRestoreRejectsInvalidSnapshots(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := valid()
 			mutate(&s)
-			if _, err := rocket.Restore(s); !errors.Is(err, rocket.ErrInvalidSnapshot) {
+			if _, err := Restore(s); !errors.Is(err, ErrInvalidSnapshot) {
 				t.Fatalf("err = %v, want ErrInvalidSnapshot", err)
 			}
 		})
@@ -392,51 +345,51 @@ func TestNewChannel(t *testing.T) {
 		"193270a9c9cf404a8f83838e71d9ae67",
 		"urn:uuid:193270a9-c9cf-404a-8f83-838e71d9ae67",
 	} {
-		got, err := rocket.NewChannel(in)
+		got, err := NewChannel(in)
 		if err != nil || got != channelA {
 			t.Errorf("NewChannel(%q) = %q, %v; want %q", in, got, err, channelA)
 		}
 	}
 
 	for _, bad := range []string{"", "not-a-uuid", "193270a9-c9cf-404a-8f83-838e71d9ae6z", "193270a9-c9cf-404a-8f83"} {
-		if _, err := rocket.NewChannel(bad); !errors.Is(err, rocket.ErrInvalidChannel) {
+		if _, err := NewChannel(bad); !errors.Is(err, ErrInvalidChannel) {
 			t.Errorf("NewChannel(%q) err = %v, want ErrInvalidChannel", bad, err)
 		}
 	}
 }
 
 func TestValueConstructorsRejectInvalidInput(t *testing.T) {
-	if _, err := rocket.NewMessageNumber(0); !errors.Is(err, rocket.ErrInvalidMessageNumber) {
+	if _, err := NewMessageNumber(0); !errors.Is(err, ErrInvalidMessageNumber) {
 		t.Errorf("message number 0: %v", err)
 	}
-	if _, err := rocket.NewSpeed(-1); !errors.Is(err, rocket.ErrInvalidSpeed) {
+	if _, err := NewSpeed(-1); !errors.Is(err, ErrInvalidSpeed) {
 		t.Errorf("speed -1: %v", err)
 	}
-	if _, err := rocket.NewRocketType(" "); !errors.Is(err, rocket.ErrInvalidRocketType) {
+	if _, err := NewRocketType(" "); !errors.Is(err, ErrInvalidRocketType) {
 		t.Errorf("blank type: %v", err)
 	}
-	if _, err := rocket.NewMission(""); !errors.Is(err, rocket.ErrInvalidMission) {
+	if _, err := NewMission(""); !errors.Is(err, ErrInvalidMission) {
 		t.Errorf("blank mission: %v", err)
 	}
-	if _, err := rocket.NewExplosionReason(""); !errors.Is(err, rocket.ErrInvalidExplosionReason) {
+	if _, err := NewExplosionReason(""); !errors.Is(err, ErrInvalidExplosionReason) {
 		t.Errorf("blank reason: %v", err)
 	}
-	if _, err := rocket.NewMetadata(channelA, 1, time.Time{}); !errors.Is(err, rocket.ErrInvalidMessageTime) {
+	if _, err := NewMetadata(channelA, 1, time.Time{}); !errors.Is(err, ErrInvalidMessageTime) {
 		t.Errorf("zero time: %v", err)
 	}
-	if _, err := rocket.ParseStatus("LANDED"); !errors.Is(err, rocket.ErrInvalidStatus) {
+	if _, err := ParseStatus("LANDED"); !errors.Is(err, ErrInvalidStatus) {
 		t.Errorf("unknown status: %v", err)
 	}
 }
 
-func expect(t *testing.T, ok bool, s rocket.Snapshot) {
+func expect(t *testing.T, ok bool, s Snapshot) {
 	t.Helper()
 	if !ok {
 		t.Fatalf("unexpected state: %+v", s)
 	}
 }
 
-func assertSnapshot(t *testing.T, got, want rocket.Snapshot) {
+func assertSnapshot(t *testing.T, got, want Snapshot) {
 	t.Helper()
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("snapshot mismatch\n got: %+v\nwant: %+v", got, want)
