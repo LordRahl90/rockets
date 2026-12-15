@@ -197,7 +197,7 @@ const docTemplate = `{
                         "minimum": 1,
                         "type": "integer",
                         "default": 1,
-                        "description": "Page number",
+                        "description": "Page number; invalid values use 1",
                         "name": "page",
                         "in": "query"
                     },
@@ -206,7 +206,7 @@ const docTemplate = `{
                         "minimum": 1,
                         "type": "integer",
                         "default": 100,
-                        "description": "Messages per page",
+                        "description": "Messages per page; invalid values use 100, larger values are capped at 100",
                         "name": "limit",
                         "in": "query"
                     }

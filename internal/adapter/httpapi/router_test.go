@@ -394,6 +394,38 @@ func TestListRocketMessagesPageParameters(t *testing.T) {
 	}
 }
 
+func TestListRocketMessagesInvalidPageUsesDefaults(t *testing.T) {
+	tests := []struct {
+		query string
+		want  app.Page
+	}{
+		{"?page=0&limit=0", app.Page{Number: 1, Size: 100}},
+		{"?page=abc&limit=all", app.Page{Number: 1, Size: 100}},
+		{"?page=-3&limit=-1", app.Page{Number: 1, Size: 100}},
+		{"?page=2&limit=500", app.Page{Number: 2, Size: 100}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			q := &fakeQueries{}
+			rec := serve(t, nil, q, http.MethodGet, "/rockets/"+channel+"/messages"+tt.query, "")
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body)
+			}
+			if q.gotPage != tt.want {
+				t.Errorf("queried page %+v, want %+v", q.gotPage, tt.want)
+			}
+			var got rocketMessagesResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatalf("decode messages %s: %v", rec.Body, err)
+			}
+			if got.Metadata.Page != tt.want.Number || got.Metadata.PageSize != tt.want.Size {
+				t.Errorf("metadata page %d size %d, want %d %d", got.Metadata.Page, got.Metadata.PageSize, tt.want.Number, tt.want.Size)
+			}
+		})
+	}
+}
+
 func TestListRocketMessagesErrors(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -402,9 +434,6 @@ func TestListRocketMessagesErrors(t *testing.T) {
 		want   int
 	}{
 		{"invalid channel", "/rockets/not-a-uuid/messages", nil, http.StatusBadRequest},
-		{"page zero", "/rockets/" + channel + "/messages?page=0", nil, http.StatusBadRequest},
-		{"limit over max", "/rockets/" + channel + "/messages?limit=101", nil, http.StatusBadRequest},
-		{"limit not a number", "/rockets/" + channel + "/messages?limit=all", nil, http.StatusBadRequest},
 		{"unknown rocket", "/rockets/" + channel + "/messages", app.ErrNotFound, http.StatusNotFound},
 		{"store failure", "/rockets/" + channel + "/messages", errors.New("database down"), http.StatusServiceUnavailable},
 	}

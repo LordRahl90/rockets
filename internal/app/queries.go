@@ -14,7 +14,6 @@ var (
 	ErrNotFound         = errors.New("rocket not found")
 	ErrInvalidSortField = errors.New("invalid sort field")
 	ErrInvalidSortOrder = errors.New("invalid sort order")
-	ErrInvalidPage      = errors.New("invalid page")
 )
 
 type SortField string
@@ -90,23 +89,27 @@ type Page struct {
 	Size   int
 }
 
-func ParsePage(number, size string) (Page, error) {
-	p := Page{Number: 1, Size: DefaultPageSize}
-	if number != "" {
-		n, err := strconv.Atoi(number)
-		if err != nil || n < 1 {
-			return Page{}, fmt.Errorf("%w: page must be a whole number of at least 1, got %q", ErrInvalidPage, number)
-		}
-		p.Number = n
+func ParsePage(number, size string) Page {
+	return Page{Number: atoi(number), Size: atoi(size)}.withDefaults()
+}
+
+func atoi(s string) int {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return 0
 	}
-	if size != "" {
-		n, err := strconv.Atoi(size)
-		if err != nil || n < 1 || n > MaxPageSize {
-			return Page{}, fmt.Errorf("%w: limit must be a whole number from 1 to %d, got %q", ErrInvalidPage, MaxPageSize, size)
-		}
-		p.Size = n
+	return n
+}
+
+func (p Page) withDefaults() Page {
+	if p.Number < 1 {
+		p.Number = 1
 	}
-	return p, nil
+	if p.Size < 1 {
+		p.Size = DefaultPageSize
+	}
+	p.Size = min(p.Size, MaxPageSize)
+	return p
 }
 
 func (p Page) Offset() int64 {
@@ -150,13 +153,10 @@ func (q *Queries) Get(ctx context.Context, channel rocket.Channel) (rocket.Snaps
 }
 
 func (q *Queries) Messages(ctx context.Context, channel rocket.Channel, page Page) (MessagePage, error) {
-	if page.Number < 1 || page.Size < 1 || page.Size > MaxPageSize {
-		return MessagePage{}, fmt.Errorf("%w: %+v", ErrInvalidPage, page)
-	}
 	if _, err := q.Get(ctx, channel); err != nil {
 		return MessagePage{}, err
 	}
-	return q.rockets.Messages(ctx, channel, page)
+	return q.rockets.Messages(ctx, channel, page.withDefaults())
 }
 
 func (q *Queries) List(ctx context.Context, opts ListOptions) ([]rocket.Snapshot, error) {

@@ -116,9 +116,19 @@ func TestQueriesMessages(t *testing.T) {
 			t.Errorf("Messages(%s) err = %v, want ErrNotFound", ch, err)
 		}
 	}
-	for _, bad := range []app.Page{{}, {Number: 1}, {Number: 1, Size: app.MaxPageSize + 1}} {
-		if _, err := queries.Messages(t.Context(), channelA, bad); !errors.Is(err, app.ErrInvalidPage) {
-			t.Errorf("Messages(page %+v) err = %v, want ErrInvalidPage", bad, err)
+	defaults := []struct {
+		page, want app.Page
+	}{
+		{app.Page{}, app.Page{Number: 1, Size: 100}},
+		{app.Page{Number: -2, Size: -5}, app.Page{Number: 1, Size: 100}},
+		{app.Page{Number: 4, Size: app.MaxPageSize + 1}, app.Page{Number: 4, Size: 100}},
+	}
+	for _, tt := range defaults {
+		if _, err := queries.Messages(t.Context(), channelA, tt.page); err != nil {
+			t.Fatalf("Messages(page %+v): %v", tt.page, err)
+		}
+		if reader.gotPage != tt.want {
+			t.Errorf("Messages(page %+v) asked the reader for %+v, want %+v", tt.page, reader.gotPage, tt.want)
 		}
 	}
 }
@@ -127,29 +137,21 @@ func TestParsePage(t *testing.T) {
 	tests := []struct {
 		name, number, size string
 		want               app.Page
-		wantErr            bool
 	}{
-		{"defaults", "", "", app.Page{Number: 1, Size: 100}, false},
-		{"explicit", "3", "25", app.Page{Number: 3, Size: 25}, false},
-		{"max size", "1", "100", app.Page{Number: 1, Size: 100}, false},
-		{"size over max", "1", "101", app.Page{}, true},
-		{"zero page", "0", "", app.Page{}, true},
-		{"zero size", "", "0", app.Page{}, true},
-		{"negative page", "-1", "", app.Page{}, true},
-		{"not a number", "two", "", app.Page{}, true},
-		{"fraction", "", "10.5", app.Page{}, true},
+		{"defaults", "", "", app.Page{Number: 1, Size: 100}},
+		{"explicit", "3", "25", app.Page{Number: 3, Size: 25}},
+		{"max size", "1", "100", app.Page{Number: 1, Size: 100}},
+		{"size over max is capped", "2", "101", app.Page{Number: 2, Size: 100}},
+		{"zero page uses default", "0", "10", app.Page{Number: 1, Size: 10}},
+		{"zero size uses default", "2", "0", app.Page{Number: 2, Size: 100}},
+		{"negative values use defaults", "-1", "-20", app.Page{Number: 1, Size: 100}},
+		{"not a number uses default", "two", "ten", app.Page{Number: 1, Size: 100}},
+		{"fraction uses default", "1.5", "10.5", app.Page{Number: 1, Size: 100}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := app.ParsePage(tt.number, tt.size)
-			if tt.wantErr {
-				if !errors.Is(err, app.ErrInvalidPage) {
-					t.Fatalf("err = %v, want ErrInvalidPage", err)
-				}
-				return
-			}
-			if err != nil || got != tt.want {
-				t.Fatalf("ParsePage(%q, %q) = %+v, %v; want %+v", tt.number, tt.size, got, err, tt.want)
+			if got := app.ParsePage(tt.number, tt.size); got != tt.want {
+				t.Errorf("ParsePage(%q, %q) = %+v, want %+v", tt.number, tt.size, got, tt.want)
 			}
 		})
 	}

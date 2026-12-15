@@ -79,9 +79,9 @@ func (h handlers) getRocket(c *gin.Context) {
 // @Summary	List the messages of a launched rocket
 // @Tags		rockets
 // @Produce	json
-// @Param		channel	path		string	true	"Rocket channel"	format(uuid)
-// @Param		page	query		int		false	"Page number"		minimum(1)	default(1)
-// @Param		limit	query		int		false	"Messages per page"	minimum(1)	maximum(100)	default(100)
+// @Param		channel	path		string	true	"Rocket channel"																format(uuid)
+// @Param		page	query		int		false	"Page number; invalid values use 1"												minimum(1)	default(1)
+// @Param		limit	query		int		false	"Messages per page; invalid values use 100, larger values are capped at 100"	minimum(1)	maximum(100)	default(100)
 // @Success	200		{object}	rocketMessagesResponse
 // @Failure	400		{object}	errorResponse
 // @Failure	404		{object}	errorResponse
@@ -93,12 +93,7 @@ func (h handlers) listRocketMessages(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, errorResponse{Error: err.Error()})
 		return
 	}
-	page, err := app.ParsePage(c.Query("page"), c.Query("limit"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, errorResponse{Error: err.Error()})
-		return
-	}
-
+	page := app.ParsePage(c.Query("page"), c.Query("limit"))
 	result, err := h.queries.Messages(c.Request.Context(), channel, page)
 	if errors.Is(err, app.ErrNotFound) {
 		c.JSON(http.StatusNotFound, errorResponse{Error: err.Error()})
