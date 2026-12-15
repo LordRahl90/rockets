@@ -19,7 +19,12 @@ func TestAllowedTransitions(t *testing.T) {
 			"launch while awaiting launch",
 			awaitingRocket(),
 			launched(channelA, 1, 7),
-			Result{Outcome: OutcomeApplied, Applied: []Event{launched(channelA, 1, 7)}},
+			Result{
+				Outcome: OutcomeApplied,
+				Applied: []Event{
+					launched(channelA, 1, 7),
+				},
+			},
 			&Rocket{
 				channel:     channelA,
 				status:      StatusInFlight,
@@ -36,7 +41,12 @@ func TestAllowedTransitions(t *testing.T) {
 			"speed increase in flight",
 			flyingRocket(),
 			increased(channelA, 2, 100),
-			Result{Outcome: OutcomeApplied, Applied: []Event{increased(channelA, 2, 100)}},
+			Result{
+				Outcome: OutcomeApplied,
+				Applied: []Event{
+					increased(channelA, 2, 100),
+				},
+			},
 			&Rocket{
 				channel:     channelA,
 				status:      StatusInFlight,
