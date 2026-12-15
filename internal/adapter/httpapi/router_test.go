@@ -12,6 +12,8 @@ import (
 
 	"rockets/internal/domain/rocket"
 	"rockets/internal/usecase"
+
+	"github.com/gin-gonic/gin"
 )
 
 const channel = "467cbde6-01a1-5883-b6df-9bb52c2a468d"
@@ -588,5 +590,27 @@ func checkRocket(t *testing.T, got, want rocketResponse) {
 	}
 	if !got.LaunchedAt.Equal(want.LaunchedAt) || !got.UpdatedAt.Equal(want.UpdatedAt) {
 		t.Errorf("times = %v, %v; want %v, %v", got.LaunchedAt, got.UpdatedAt, want.LaunchedAt, want.UpdatedAt)
+	}
+}
+
+func TestTraced(t *testing.T) {
+	tests := []struct {
+		path string
+		want bool
+	}{
+		{"/messages", true},
+		{"/rockets", true},
+		{"/rockets/" + channel + "/messages", true},
+		{"/docs", false},
+		{"/docs/swagger.json", false},
+		{"/swagger/index.html", false},
+		{"/healthz", false},
+	}
+	for _, tt := range tests {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequestWithContext(t.Context(), http.MethodGet, tt.path, nil)
+		if got := traced(c); got != tt.want {
+			t.Errorf("traced(%s) = %t, want %t", tt.path, got, tt.want)
+		}
 	}
 }

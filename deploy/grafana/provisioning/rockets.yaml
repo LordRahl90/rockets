@@ -1,0 +1,9 @@
+apiVersion: 1
+
+providers:
+  - name: Rockets
+    type: file
+    folder: Rockets
+    options:
+      path: /otel-lgtm/rockets-dashboards
+      foldersFromFilesStructure: false

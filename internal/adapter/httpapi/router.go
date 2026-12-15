@@ -4,15 +4,22 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"rockets/internal/domain/rocket"
 	"rockets/internal/usecase"
 
 	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 )
 
-const requestTimeout = 10 * time.Second
+const (
+	requestTimeout = 10 * time.Second
+	serviceName    = "rockets-api"
+)
+
+var untracedPrefixes = []string{"/docs", "/swagger/", "/healthz"}
 
 // external receiver port
 type receiver interface {
@@ -45,7 +52,12 @@ func NewRouter(r receiver, q rocketQueries, hc healthChecker) *gin.Engine {
 	h := handlers{receiver: r, queries: q, health: hc}
 
 	router := gin.New()
-	router.Use(gin.Recovery(), logRequests(), timeoutRequests(requestTimeout))
+	router.Use(
+		gin.Recovery(),
+		otelgin.Middleware(serviceName, otelgin.WithGinFilter(traced)),
+		logRequests(),
+		timeoutRequests(requestTimeout),
+	)
 
 	router.POST("/messages", h.receiveMessage)
 	router.GET("/rockets", h.listRockets)
@@ -65,7 +77,7 @@ func logRequests() gin.HandlerFunc {
 		c.Next()
 
 		status := c.Writer.Status()
-		level := slog.LevelDebug
+		level := slog.LevelInfo
 		switch {
 		case status >= http.StatusInternalServerError:
 			level = slog.LevelError
@@ -76,6 +88,7 @@ func logRequests() gin.HandlerFunc {
 			"ip", c.ClientIP(),
 			"method", c.Request.Method,
 			"path", c.Request.URL.Path,
+			"route", c.FullPath(),
 			"status", status,
 			"latency", time.Since(start),
 		)
@@ -89,4 +102,13 @@ func timeoutRequests(timeout time.Duration) gin.HandlerFunc {
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 	}
+}
+
+func traced(c *gin.Context) bool {
+	for _, prefix := range untracedPrefixes {
+		if strings.HasPrefix(c.Request.URL.Path, prefix) {
+			return false
+		}
+	}
+	return true
 }
