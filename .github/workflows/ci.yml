@@ -59,3 +59,13 @@ jobs:
           go-version-file: go.mod
           cache: true
       - run: make test-race
+
+  test-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: make test-e2e

@@ -6,7 +6,7 @@ ARGS ?=
 
 GENERATED_DIRS := internal/adapter/persistence/sqlcdb internal/adapter/httpapi/docs
 
-TARGETS := help env up down down-v logs run load build docker-build test test-race test-shuffle generate docs check-generate migrate-up migrate-down migrate-status vet lint fmt clean
+TARGETS := help env up down down-v logs run load build docker-build test test-race test-shuffle test-e2e generate docs check-generate migrate-up migrate-down migrate-status vet lint fmt clean
 
 .PHONY: $(TARGETS)
 
@@ -51,6 +51,9 @@ test-race:
 
 test-shuffle:
 	go test -shuffle=on -count=2 ./...
+
+test-e2e:
+	go test -tags e2e -count=1 ./e2e/...
 
 generate:
 	go tool sqlc generate
