@@ -160,7 +160,7 @@ func run(m *testing.M) (int, error) {
 	}
 
 	store := persistence.NewStore(pool)
-	router = httpapi.NewRouter(usecase.NewIngester(store), usecase.NewQueries(store))
+	router = httpapi.NewRouter(usecase.NewIngester(store), usecase.NewQueries(store), store)
 	return m.Run(), nil
 }
 
@@ -503,6 +503,23 @@ func TestEdgeCases(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestHealthz(t *testing.T) {
+	t.Parallel()
+	status, body := get(t, "/healthz")
+	if status != http.StatusOK {
+		t.Fatalf("GET /healthz: status = %d, want %d (body %s)", status, http.StatusOK, body)
+	}
+	var got struct {
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatalf("decode health response: %v", err)
+	}
+	if got.Status != "ok" {
+		t.Errorf("status field = %q, want %q", got.Status, "ok")
+	}
 }
 
 type flight struct {
