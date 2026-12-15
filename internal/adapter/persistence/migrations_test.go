@@ -1,7 +1,6 @@
 package persistence
 
 import (
-	"fmt"
 	"testing"
 
 	"rockets/internal/adapter/persistence/migrations"
@@ -11,27 +10,53 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+type migrationState struct {
+	Version int64
+	State   goose.State
+}
+
+type messageRow struct {
+	Number int64
+	Kind   string
+	State  string
+}
+
+func version(t *testing.T) int64 {
+	t.Helper()
+	got, err := migrations.Version(t.Context(), testDB)
+	require.NoError(t, err)
+	return got
+}
+
 func TestMigrationsUpDownUp(t *testing.T) {
 	newTestStore(t)
 	ctx := t.Context()
 
-	assertVersion(t, 2)
+	assert.Equal(t, int64(2), version(t))
+
 	require.NoError(t, migrations.DownTo(ctx, testDB, 0))
-	assertVersion(t, 0)
+	assert.Equal(t, int64(0), version(t))
 	var exists bool
 	require.NoError(t, testDB.QueryRowContext(ctx, "SELECT to_regclass('rockets') IS NOT NULL").Scan(&exists))
-	require.False(t, exists, "rockets table still exists after down")
+	assert.False(t, exists, "rockets table still exists after down")
+
 	require.NoError(t, migrations.Up(ctx, testDB))
-	assertVersion(t, 2)
+	assert.Equal(t, int64(2), version(t))
+
 	require.NoError(t, migrations.Redo(ctx, testDB))
-	assertVersion(t, 2)
+	assert.Equal(t, int64(2), version(t))
 
 	statuses, err := migrations.Status(ctx, testDB)
 	require.NoError(t, err)
-	require.Len(t, statuses, 2)
+	got := make([]migrationState, 0, len(statuses))
 	for _, status := range statuses {
-		assert.Equalf(t, goose.StateApplied, status.State, "migration %d", status.Source.Version)
+		got = append(got, migrationState{Version: status.Source.Version, State: status.State})
 	}
+	want := []migrationState{
+		{Version: 1, State: goose.StateApplied},
+		{Version: 2, State: goose.StateApplied},
+	}
+	assert.Equal(t, want, got)
 }
 
 func TestMigrationMovesPendingMessages(t *testing.T) {
@@ -55,15 +80,18 @@ func TestMigrationMovesPendingMessages(t *testing.T) {
 	)
 	require.NoError(t, err)
 	defer func() { _ = rows.Close() }()
-	var got []string
+	var got []messageRow
 	for rows.Next() {
-		var number int64
-		var kind, state string
-		require.NoError(t, rows.Scan(&number, &kind, &state))
-		got = append(got, fmt.Sprintf("%d %s %s", number, kind, state))
+		var row messageRow
+		require.NoError(t, rows.Scan(&row.Number, &row.Kind, &row.State))
+		got = append(got, row)
 	}
 	require.NoError(t, rows.Err())
-	assert.Equal(t, []string{"2 RocketMissionChanged pending", "3 RocketSpeedIncreased pending"}, got)
+	want := []messageRow{
+		{Number: 2, Kind: "RocketMissionChanged", State: "pending"},
+		{Number: 3, Kind: "RocketSpeedIncreased", State: "pending"},
+	}
+	assert.Equal(t, want, got)
 
 	require.NoError(t, migrations.DownTo(ctx, testDB, 1))
 	var numbers string
@@ -72,11 +100,4 @@ func TestMigrationMovesPendingMessages(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "2,3", numbers)
 	require.NoError(t, migrations.Up(ctx, testDB))
-}
-
-func assertVersion(t *testing.T, want int64) {
-	t.Helper()
-	got, err := migrations.Version(t.Context(), testDB)
-	require.NoError(t, err)
-	require.Equal(t, want, got)
 }

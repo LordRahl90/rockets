@@ -50,34 +50,79 @@ func snapshot(channel rocket.Channel, status rocket.Status) rocket.Snapshot {
 	return rocket.Snapshot{Channel: channel, Status: status, Type: "Thor-Agena", Mission: "SKYLAB", Speed: 500}
 }
 
-func TestQueriesGet(t *testing.T) {
-	reader := &fakeReader{snapshots: map[rocket.Channel]rocket.Snapshot{
-		channelA: snapshot(channelA, rocket.StatusInFlight),
-		channelB: snapshot(channelB, rocket.StatusAwaitingLaunch),
-		channelC: snapshot(channelC, rocket.StatusExploded),
-	}}
-	queries := NewQueries(reader)
+func readerWith(snapshots ...rocket.Snapshot) *fakeReader {
+	r := &fakeReader{snapshots: map[rocket.Channel]rocket.Snapshot{}}
+	for _, s := range snapshots {
+		r.snapshots[s.Channel] = s
+	}
+	return r
+}
 
+func TestQueriesGet(t *testing.T) {
 	tests := []struct {
 		name    string
+		reader  *fakeReader
 		channel rocket.Channel
-		wantErr error
+		want    rocket.Snapshot
 	}{
-		{"in flight is visible", channelA, nil},
-		{"exploded is visible", channelC, nil},
-		{"awaiting launch is hidden", channelB, ErrNotFound},
-		{"unknown is not found", "00000000-0000-0000-0000-000000000000", ErrNotFound},
+		{
+			"in flight is visible",
+			readerWith(snapshot(channelA, rocket.StatusInFlight)),
+			channelA,
+			rocket.Snapshot{
+				Channel: channelA,
+				Status:  rocket.StatusInFlight,
+				Type:    "Thor-Agena",
+				Speed:   500,
+				Mission: "SKYLAB",
+			},
+		},
+		{
+			"exploded is visible",
+			readerWith(snapshot(channelC, rocket.StatusExploded)),
+			channelC,
+			rocket.Snapshot{
+				Channel: channelC,
+				Status:  rocket.StatusExploded,
+				Type:    "Thor-Agena",
+				Speed:   500,
+				Mission: "SKYLAB",
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := queries.Get(t.Context(), tt.channel)
-			if tt.wantErr != nil {
-				require.ErrorIs(t, err, tt.wantErr)
-				assert.Empty(t, got.Channel)
-				return
-			}
+			got, err := NewQueries(tt.reader).Get(t.Context(), tt.channel)
 			require.NoError(t, err)
-			assert.Equal(t, tt.channel, got.Channel)
+
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestQueriesGetNotFound(t *testing.T) {
+	tests := []struct {
+		name    string
+		reader  *fakeReader
+		channel rocket.Channel
+	}{
+		{
+			"awaiting launch is hidden",
+			readerWith(snapshot(channelB, rocket.StatusAwaitingLaunch)),
+			channelB,
+		},
+		{
+			"unknown is not found",
+			readerWith(snapshot(channelA, rocket.StatusInFlight)),
+			"00000000-0000-0000-0000-000000000000",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := NewQueries(tt.reader).Get(t.Context(), tt.channel)
+			require.ErrorIs(t, err, ErrNotFound)
+
+			assert.Equal(t, rocket.Snapshot{}, got)
 		})
 	}
 }
@@ -90,53 +135,153 @@ func TestQueriesGetPassesThroughErrors(t *testing.T) {
 }
 
 func TestQueriesMessages(t *testing.T) {
-	records := []MessageRecord{{State: MessageApplied}}
 	reader := &fakeReader{
-		snapshots: map[rocket.Channel]rocket.Snapshot{
-			channelA: snapshot(channelA, rocket.StatusInFlight),
-			channelB: snapshot(channelB, rocket.StatusAwaitingLaunch),
-		},
-		messages: records,
+		snapshots: map[rocket.Channel]rocket.Snapshot{channelA: snapshot(channelA, rocket.StatusInFlight)},
+		messages:  []MessageRecord{{State: MessageApplied}},
 	}
-	queries := NewQueries(reader)
+	want := MessagePage{
+		Records:      []MessageRecord{{State: MessageApplied}},
+		Page:         Page{Number: 2, Size: 10},
+		TotalRecords: 1,
+	}
 
-	page := Page{Number: 2, Size: 10}
-	got, err := queries.Messages(t.Context(), channelA, page)
+	got, err := NewQueries(reader).Messages(t.Context(), channelA, Page{Number: 2, Size: 10})
 	require.NoError(t, err)
-	require.Len(t, got.Records, 1)
-	assert.Equal(t, page, reader.gotPage)
-	for _, ch := range []rocket.Channel{channelB, channelC} {
-		_, err := queries.Messages(t.Context(), ch, page)
-		require.ErrorIs(t, err, ErrNotFound, "channel %s", ch)
-	}
-	defaults := []struct {
-		page, want Page
+
+	assert.Equal(t, want, got)
+	assert.Equal(t, Page{Number: 2, Size: 10}, reader.gotPage)
+}
+
+func TestQueriesMessagesNotFound(t *testing.T) {
+	tests := []struct {
+		name    string
+		reader  *fakeReader
+		channel rocket.Channel
 	}{
-		{Page{}, Page{Number: 1, Size: 100}},
-		{Page{Number: -2, Size: -5}, Page{Number: 1, Size: 100}},
-		{Page{Number: 4, Size: MaxPageSize + 1}, Page{Number: 4, Size: 100}},
+		{
+			"awaiting launch is hidden",
+			readerWith(snapshot(channelB, rocket.StatusAwaitingLaunch)),
+			channelB,
+		},
+		{
+			"unknown is not found",
+			readerWith(snapshot(channelA, rocket.StatusInFlight)),
+			channelC,
+		},
 	}
-	for _, tt := range defaults {
-		_, err := queries.Messages(t.Context(), channelA, tt.page)
-		require.NoError(t, err, "page %+v", tt.page)
-		assert.Equal(t, tt.want, reader.gotPage, "page %+v", tt.page)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := NewQueries(tt.reader).Messages(t.Context(), tt.channel, Page{Number: 1, Size: 10})
+			require.ErrorIs(t, err, ErrNotFound)
+
+			assert.Equal(t, MessagePage{}, got)
+			assert.Equal(t, Page{}, tt.reader.gotPage)
+		})
+	}
+}
+
+func TestQueriesMessagesPageDefaults(t *testing.T) {
+	tests := []struct {
+		name     string
+		reader   *fakeReader
+		page     Page
+		wantPage Page
+		want     MessagePage
+	}{
+		{
+			"zero values",
+			readerWith(snapshot(channelA, rocket.StatusInFlight)),
+			Page{},
+			Page{Number: 1, Size: 100},
+			MessagePage{Page: Page{Number: 1, Size: 100}},
+		},
+		{
+			"negative values",
+			readerWith(snapshot(channelA, rocket.StatusInFlight)),
+			Page{Number: -2, Size: -5},
+			Page{Number: 1, Size: 100},
+			MessagePage{Page: Page{Number: 1, Size: 100}},
+		},
+		{
+			"size over max is capped",
+			readerWith(snapshot(channelA, rocket.StatusInFlight)),
+			Page{Number: 4, Size: MaxPageSize + 1},
+			Page{Number: 4, Size: 100},
+			MessagePage{Page: Page{Number: 4, Size: 100}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := NewQueries(tt.reader).Messages(t.Context(), channelA, tt.page)
+			require.NoError(t, err)
+
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.wantPage, tt.reader.gotPage)
+		})
 	}
 }
 
 func TestParsePage(t *testing.T) {
 	tests := []struct {
-		name, number, size string
-		want               Page
+		name   string
+		number string
+		size   string
+		want   Page
 	}{
-		{"defaults", "", "", Page{Number: 1, Size: 100}},
-		{"explicit", "3", "25", Page{Number: 3, Size: 25}},
-		{"max size", "1", "100", Page{Number: 1, Size: 100}},
-		{"size over max is capped", "2", "101", Page{Number: 2, Size: 100}},
-		{"zero page uses default", "0", "10", Page{Number: 1, Size: 10}},
-		{"zero size uses default", "2", "0", Page{Number: 2, Size: 100}},
-		{"negative values use defaults", "-1", "-20", Page{Number: 1, Size: 100}},
-		{"not a number uses default", "two", "ten", Page{Number: 1, Size: 100}},
-		{"fraction uses default", "1.5", "10.5", Page{Number: 1, Size: 100}},
+		{
+			"defaults",
+			"",
+			"",
+			Page{Number: 1, Size: 100},
+		},
+		{
+			"explicit",
+			"3",
+			"25",
+			Page{Number: 3, Size: 25},
+		},
+		{
+			"max size",
+			"1",
+			"100",
+			Page{Number: 1, Size: 100},
+		},
+		{
+			"size over max is capped",
+			"2",
+			"101",
+			Page{Number: 2, Size: 100},
+		},
+		{
+			"zero page uses default",
+			"0",
+			"10",
+			Page{Number: 1, Size: 10},
+		},
+		{
+			"zero size uses default",
+			"2",
+			"0",
+			Page{Number: 2, Size: 100},
+		},
+		{
+			"negative values use defaults",
+			"-1",
+			"-20",
+			Page{Number: 1, Size: 100},
+		},
+		{
+			"not a number uses default",
+			"two",
+			"ten",
+			Page{Number: 1, Size: 100},
+		},
+		{
+			"fraction uses default",
+			"1.5",
+			"10.5",
+			Page{Number: 1, Size: 100},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -147,17 +292,40 @@ func TestParsePage(t *testing.T) {
 
 func TestMessagePageTotalPages(t *testing.T) {
 	tests := []struct {
-		total, size, want int64
+		name string
+		page MessagePage
+		want int64
 	}{
-		{0, 100, 0},
-		{1, 100, 1},
-		{100, 100, 1},
-		{101, 100, 2},
-		{2091, 100, 21},
+		{
+			"no records",
+			MessagePage{Page: Page{Number: 1, Size: 100}, TotalRecords: 0},
+			0,
+		},
+		{
+			"one record",
+			MessagePage{Page: Page{Number: 1, Size: 100}, TotalRecords: 1},
+			1,
+		},
+		{
+			"exactly one full page",
+			MessagePage{Page: Page{Number: 1, Size: 100}, TotalRecords: 100},
+			1,
+		},
+		{
+			"one record over a page",
+			MessagePage{Page: Page{Number: 1, Size: 100}, TotalRecords: 101},
+			2,
+		},
+		{
+			"many pages",
+			MessagePage{Page: Page{Number: 1, Size: 100}, TotalRecords: 2091},
+			21,
+		},
 	}
 	for _, tt := range tests {
-		p := MessagePage{Page: Page{Number: 1, Size: int(tt.size)}, TotalRecords: tt.total}
-		assert.Equal(t, tt.want, p.TotalPages(), "total %d, size %d", tt.total, tt.size)
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.page.TotalPages())
+		})
 	}
 }
 
@@ -167,9 +335,21 @@ func TestQueriesListDefaults(t *testing.T) {
 		opts ListOptions
 		want ListOptions
 	}{
-		{"empty", ListOptions{}, ListOptions{Sort: SortByChannel, Order: Ascending}},
-		{"sort only", ListOptions{Sort: SortBySpeed}, ListOptions{Sort: SortBySpeed, Order: Ascending}},
-		{"order only", ListOptions{Order: Descending}, ListOptions{Sort: SortByChannel, Order: Descending}},
+		{
+			"empty",
+			ListOptions{},
+			ListOptions{Sort: SortByChannel, Order: Ascending},
+		},
+		{
+			"sort only",
+			ListOptions{Sort: SortBySpeed},
+			ListOptions{Sort: SortBySpeed, Order: Ascending},
+		},
+		{
+			"order only",
+			ListOptions{Order: Descending},
+			ListOptions{Sort: SortByChannel, Order: Descending},
+		},
 		{
 			"both",
 			ListOptions{Sort: SortByLaunchedAt, Order: Descending},
@@ -179,34 +359,59 @@ func TestQueriesListDefaults(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			reader := &fakeReader{}
+
 			_, err := NewQueries(reader).List(t.Context(), tt.opts)
 			require.NoError(t, err)
+
 			assert.Equal(t, tt.want, reader.gotOpts)
 		})
 	}
 }
 
-func TestQueriesListHidesAwaitingLaunch(t *testing.T) {
-	reader := &fakeReader{list: []rocket.Snapshot{
-		snapshot(channelA, rocket.StatusInFlight),
-		snapshot(channelB, rocket.StatusAwaitingLaunch),
-		snapshot(channelC, rocket.StatusExploded),
-	}}
-
-	got, err := NewQueries(reader).List(t.Context(), ListOptions{})
-	require.NoError(t, err)
-	channels := make([]rocket.Channel, 0, len(got))
-	for _, s := range got {
-		channels = append(channels, s.Channel)
+func TestQueriesList(t *testing.T) {
+	tests := []struct {
+		name   string
+		stored []rocket.Snapshot
+		want   []rocket.Snapshot
+	}{
+		{
+			"hides awaiting launch",
+			[]rocket.Snapshot{
+				snapshot(channelA, rocket.StatusInFlight),
+				snapshot(channelB, rocket.StatusAwaitingLaunch),
+				snapshot(channelC, rocket.StatusExploded),
+			},
+			[]rocket.Snapshot{
+				{
+					Channel: channelA,
+					Status:  rocket.StatusInFlight,
+					Type:    "Thor-Agena",
+					Speed:   500,
+					Mission: "SKYLAB",
+				},
+				{
+					Channel: channelC,
+					Status:  rocket.StatusExploded,
+					Type:    "Thor-Agena",
+					Speed:   500,
+					Mission: "SKYLAB",
+				},
+			},
+		},
+		{
+			"empty is not nil",
+			nil,
+			[]rocket.Snapshot{},
+		},
 	}
-	assert.Equal(t, []rocket.Channel{channelA, channelC}, channels)
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := NewQueries(&fakeReader{list: tt.stored}).List(t.Context(), ListOptions{})
+			require.NoError(t, err)
 
-func TestQueriesListEmptyIsNotNil(t *testing.T) {
-	got, err := NewQueries(&fakeReader{}).List(t.Context(), ListOptions{})
-	require.NoError(t, err)
-	assert.NotNil(t, got)
-	assert.Empty(t, got)
+			assert.Equal(t, tt.want, got)
+		})
+	}
 }
 
 func TestQueriesListPassesThroughErrors(t *testing.T) {
@@ -219,55 +424,101 @@ func TestQueriesListPassesThroughErrors(t *testing.T) {
 
 func TestParseSortField(t *testing.T) {
 	tests := []struct {
-		in      string
-		want    SortField
-		wantErr error
+		in   string
+		want SortField
 	}{
-		{"", SortByChannel, nil},
-		{"channel", SortByChannel, nil},
-		{"type", SortByType, nil},
-		{"speed", SortBySpeed, nil},
-		{"mission", SortByMission, nil},
-		{"status", SortByStatus, nil},
-		{"launchedAt", SortByLaunchedAt, nil},
-		{"altitude", "", ErrInvalidSortField},
-		{"Speed", "", ErrInvalidSortField},
-		{"launched_at", "", ErrInvalidSortField},
+		{
+			"",
+			SortByChannel,
+		},
+		{
+			"channel",
+			SortByChannel,
+		},
+		{
+			"type",
+			SortByType,
+		},
+		{
+			"speed",
+			SortBySpeed,
+		},
+		{
+			"mission",
+			SortByMission,
+		},
+		{
+			"status",
+			SortByStatus,
+		},
+		{
+			"launchedAt",
+			SortByLaunchedAt,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.in, func(t *testing.T) {
 			got, err := ParseSortField(tt.in)
-			if tt.wantErr != nil {
-				require.ErrorIs(t, err, tt.wantErr)
-			} else {
-				require.NoError(t, err)
-			}
+			require.NoError(t, err)
+
 			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestParseSortFieldInvalid(t *testing.T) {
+	for _, in := range []string{
+		"altitude",
+		"Speed",
+		"launched_at",
+	} {
+		t.Run(in, func(t *testing.T) {
+			got, err := ParseSortField(in)
+			require.ErrorIs(t, err, ErrInvalidSortField)
+
+			assert.Empty(t, got)
 		})
 	}
 }
 
 func TestParseSortOrder(t *testing.T) {
 	tests := []struct {
-		in      string
-		want    SortOrder
-		wantErr error
+		in   string
+		want SortOrder
 	}{
-		{"", Ascending, nil},
-		{"asc", Ascending, nil},
-		{"desc", Descending, nil},
-		{"DESC", "", ErrInvalidSortOrder},
-		{"sideways", "", ErrInvalidSortOrder},
+		{
+			"",
+			Ascending,
+		},
+		{
+			"asc",
+			Ascending,
+		},
+		{
+			"desc",
+			Descending,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.in, func(t *testing.T) {
 			got, err := ParseSortOrder(tt.in)
-			if tt.wantErr != nil {
-				require.ErrorIs(t, err, tt.wantErr)
-			} else {
-				require.NoError(t, err)
-			}
+			require.NoError(t, err)
+
 			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestParseSortOrderInvalid(t *testing.T) {
+	for _, in := range []string{
+		"DESC",
+		"sideways",
+	} {
+		t.Run(in, func(t *testing.T) {
+			got, err := ParseSortOrder(in)
+			require.ErrorIs(t, err, ErrInvalidSortOrder)
+
+			assert.Empty(t, got)
 		})
 	}
 }
