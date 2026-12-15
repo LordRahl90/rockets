@@ -274,3 +274,15 @@ adding an inbox with background workers, or changing the schema.
 
 A practical setup would be [OpenTelemetry](https://opentelemetry.io/) instrumentation (gin and pgx both have
 integrations) exporting to Prometheus and Grafana, with alerts on the failure rate and p95 latency.
+
+### Paginating the rocket list
+
+`GET /rockets` returns every launched rocket in one response. That is fine for the 20 or so rockets the test program
+creates, but the response and the query grow with the number of rockets. It could take the same `page` and `limit`
+parameters as `GET /rockets/{channel}/messages` and return the same `metadata` (`page`, `pageSize`, `totalRecords`,
+`totalPages`) alongside the rockets.
+
+At larger scale, the `CASE`-based sorting (see [Shortcuts and trade-offs](#shortcuts-and-trade-offs)) would need to
+change too: it can't use indexes, so every page would still sort all rockets. Building the `ORDER BY` from the
+whitelisted sort field, with an index per sortable column, would let Postgres read only the rows for the requested
+page.
