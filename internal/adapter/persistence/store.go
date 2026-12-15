@@ -282,7 +282,7 @@ func optional(s string) *string {
 	if s == "" {
 		return nil
 	}
-	return &s
+	return new(s)
 }
 
 func fromTimestamptz(t pgtype.Timestamptz) time.Time {
