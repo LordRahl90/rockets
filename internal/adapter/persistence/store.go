@@ -188,7 +188,11 @@ func (s *Store) Messages(ctx context.Context, channel rocket.Channel, page useca
 	if err != nil {
 		return usecase.MessagePage{}, fmt.Errorf("count messages of rocket %s: %w", channel, err)
 	}
-	result := usecase.MessagePage{Records: []usecase.MessageRecord{}, Page: page, TotalRecords: total}
+	result := usecase.MessagePage{
+		Records:      []usecase.MessageRecord{},
+		Page:         page,
+		TotalRecords: total,
+	}
 	offset := page.Offset()
 	if offset >= total {
 		return result, nil
