@@ -100,7 +100,7 @@ func run() error {
 	}
 	server := &http.Server{
 		Addr:              ":" + cfg.port,
-		Handler:           httpapi.NewRouter(receiver, usecase.NewQueries(store)),
+		Handler:           httpapi.NewRouter(receiver, usecase.NewQueries(store), store),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

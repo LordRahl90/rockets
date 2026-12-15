@@ -12,6 +12,8 @@ import (
 
 	"rockets/internal/domain/rocket"
 	"rockets/internal/usecase"
+
+	"github.com/gin-gonic/gin"
 )
 
 const channel = "467cbde6-01a1-5883-b6df-9bb52c2a468d"
@@ -25,6 +27,14 @@ type fakeReceiver struct {
 func (f *fakeReceiver) Receive(_ context.Context, e rocket.Event) (rocket.Outcome, error) {
 	f.received = append(f.received, e)
 	return f.outcome, f.err
+}
+
+type fakeHealth struct {
+	err error
+}
+
+func (f *fakeHealth) Ping(context.Context) error {
+	return f.err
 }
 
 type fakeQueries struct {
@@ -65,7 +75,7 @@ func serve(t *testing.T, r *fakeReceiver, q *fakeQueries, method, target, body s
 	req := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
-	NewRouter(r, q).ServeHTTP(rec, req)
+	NewRouter(r, q, &fakeHealth{}).ServeHTTP(rec, req)
 	return rec
 }
 
@@ -447,16 +457,67 @@ func TestListRocketMessagesErrors(t *testing.T) {
 	}
 }
 
-func TestSwaggerUI(t *testing.T) {
-	rec := serve(t, nil, nil, http.MethodGet, "/swagger/index.html", "")
+func TestHealthz(t *testing.T) {
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+		want       string
+	}{
+		{name: "database reachable", wantStatus: http.StatusOK, want: healthOK},
+		{name: "database unreachable", err: errors.New("connection refused"), wantStatus: http.StatusServiceUnavailable, want: healthUnavailable},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/healthz", nil)
+			rec := httptest.NewRecorder()
+			NewRouter(&fakeReceiver{}, &fakeQueries{}, &fakeHealth{err: tt.err}).ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			var got healthResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatalf("decode health response: %v", err)
+			}
+			if got.Status != tt.want {
+				t.Errorf("status field = %q, want %q", got.Status, tt.want)
+			}
+		})
+	}
+}
+
+func TestAPIReference(t *testing.T) {
+	rec := serve(t, nil, nil, http.MethodGet, "/docs", "")
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
+	if got := rec.Header().Get("Content-Type"); !strings.HasPrefix(got, "text/html") {
+		t.Errorf("content type = %q, want text/html", got)
+	}
+	for _, want := range []string{"Scalar.createApiReference", "/docs/swagger.json"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("page does not contain %q", want)
+		}
+	}
 }
 
-func TestSwaggerSpec(t *testing.T) {
-	rec := serve(t, nil, nil, http.MethodGet, "/swagger/doc.json", "")
+func TestSwaggerRedirectsToDocs(t *testing.T) {
+	for _, path := range []string{"/swagger/index.html", "/swagger/doc.json", "/swagger/"} {
+		rec := serve(t, nil, nil, http.MethodGet, path, "")
+
+		if rec.Code != http.StatusMovedPermanently {
+			t.Errorf("GET %s: status = %d, want %d", path, rec.Code, http.StatusMovedPermanently)
+		}
+		if got := rec.Header().Get("Location"); got != "/docs" {
+			t.Errorf("GET %s: Location = %q, want /docs", path, got)
+		}
+	}
+}
+
+func TestAPISpec(t *testing.T) {
+	rec := serve(t, nil, nil, http.MethodGet, "/docs/swagger.json", "")
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
@@ -467,7 +528,7 @@ func TestSwaggerSpec(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &spec); err != nil {
 		t.Fatalf("decode swagger spec: %v", err)
 	}
-	for _, path := range []string{"/messages", "/rockets", "/rockets/{channel}", "/rockets/{channel}/messages"} {
+	for _, path := range []string{"/messages", "/rockets", "/rockets/{channel}", "/rockets/{channel}/messages", "/healthz"} {
 		if _, ok := spec.Paths[path]; !ok {
 			t.Errorf("spec is missing path %s", path)
 		}
@@ -529,5 +590,27 @@ func checkRocket(t *testing.T, got, want rocketResponse) {
 	}
 	if !got.LaunchedAt.Equal(want.LaunchedAt) || !got.UpdatedAt.Equal(want.UpdatedAt) {
 		t.Errorf("times = %v, %v; want %v, %v", got.LaunchedAt, got.UpdatedAt, want.LaunchedAt, want.UpdatedAt)
+	}
+}
+
+func TestTraced(t *testing.T) {
+	tests := []struct {
+		path string
+		want bool
+	}{
+		{"/messages", true},
+		{"/rockets", true},
+		{"/rockets/" + channel + "/messages", true},
+		{"/docs", false},
+		{"/docs/swagger.json", false},
+		{"/swagger/index.html", false},
+		{"/healthz", false},
+	}
+	for _, tt := range tests {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequestWithContext(t.Context(), http.MethodGet, tt.path, nil)
+		if got := traced(c); got != tt.want {
+			t.Errorf("traced(%s) = %t, want %t", tt.path, got, tt.want)
+		}
 	}
 }

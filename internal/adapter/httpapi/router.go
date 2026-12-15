@@ -7,21 +7,19 @@ import (
 	"strings"
 	"time"
 
-	_ "rockets/internal/adapter/httpapi/docs"
 	"rockets/internal/domain/rocket"
 	"rockets/internal/usecase"
 
 	"github.com/gin-gonic/gin"
-	swaggerFiles "github.com/swaggo/files"
-	ginSwagger "github.com/swaggo/gin-swagger"
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 )
 
 const (
 	requestTimeout = 10 * time.Second
 	serviceName    = "rockets-api"
-	docsPrefix     = "/swagger/"
 )
+
+var untracedPrefixes = []string{"/docs", "/swagger/", "/healthz"}
 
 // external receiver port
 type receiver interface {
@@ -35,23 +33,28 @@ type rocketQueries interface {
 	Messages(ctx context.Context, channel rocket.Channel, page usecase.Page) (usecase.MessagePage, error)
 }
 
+type healthChecker interface {
+	Ping(ctx context.Context) error
+}
+
 type handlers struct {
 	receiver receiver
 	queries  rocketQueries
+	health   healthChecker
 }
 
 // @title			Rockets API
 // @version		1.0
 // @description	Ingests rocket telemetry messages and serves the current state of each rocket while also exposing endpoints for historical messages for each rocket
 // @BasePath		/
-func NewRouter(r receiver, q rocketQueries) *gin.Engine {
+func NewRouter(r receiver, q rocketQueries, hc healthChecker) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
-	h := handlers{receiver: r, queries: q}
+	h := handlers{receiver: r, queries: q, health: hc}
 
 	router := gin.New()
 	router.Use(
 		gin.Recovery(),
-		otelgin.Middleware(serviceName, otelgin.WithGinFilter(notDocs)),
+		otelgin.Middleware(serviceName, otelgin.WithGinFilter(traced)),
 		logRequests(),
 		timeoutRequests(requestTimeout),
 	)
@@ -60,7 +63,10 @@ func NewRouter(r receiver, q rocketQueries) *gin.Engine {
 	router.GET("/rockets", h.listRockets)
 	router.GET("/rockets/:channel", h.getRocket)
 	router.GET("/rockets/:channel/messages", h.listRocketMessages)
-	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+	router.GET("/healthz", h.healthz)
+	router.GET("/docs", apiReference)
+	router.GET("/docs/swagger.json", apiSpec)
+	router.GET("/swagger/*any", redirectToDocs)
 
 	return router
 }
@@ -98,6 +104,11 @@ func timeoutRequests(timeout time.Duration) gin.HandlerFunc {
 	}
 }
 
-func notDocs(c *gin.Context) bool {
-	return !strings.HasPrefix(c.Request.URL.Path, docsPrefix)
+func traced(c *gin.Context) bool {
+	for _, prefix := range untracedPrefixes {
+		if strings.HasPrefix(c.Request.URL.Path, prefix) {
+			return false
+		}
+	}
+	return true
 }
