@@ -27,7 +27,14 @@ const (
 	SortByLaunchedAt SortField = "launchedAt"
 )
 
-var SortFields = []SortField{SortByChannel, SortByType, SortBySpeed, SortByMission, SortByStatus, SortByLaunchedAt}
+var SortFields = []SortField{
+	SortByChannel,
+	SortByType,
+	SortBySpeed,
+	SortByMission,
+	SortByStatus,
+	SortByLaunchedAt,
+}
 
 func ParseSortField(s string) (SortField, error) {
 	if s == "" {
