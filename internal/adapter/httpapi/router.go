@@ -6,13 +6,10 @@ import (
 	"net/http"
 	"time"
 
-	_ "rockets/internal/adapter/httpapi/docs"
 	"rockets/internal/domain/rocket"
 	"rockets/internal/usecase"
 
 	"github.com/gin-gonic/gin"
-	swaggerFiles "github.com/swaggo/files"
-	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
 const requestTimeout = 10 * time.Second
@@ -29,18 +26,23 @@ type rocketQueries interface {
 	Messages(ctx context.Context, channel rocket.Channel, page usecase.Page) (usecase.MessagePage, error)
 }
 
+type healthChecker interface {
+	Ping(ctx context.Context) error
+}
+
 type handlers struct {
 	receiver receiver
 	queries  rocketQueries
+	health   healthChecker
 }
 
 // @title			Rockets API
 // @version		1.0
 // @description	Ingests rocket telemetry messages and serves the current state of each rocket while also exposing endpoints for historical messages for each rocket
 // @BasePath		/
-func NewRouter(r receiver, q rocketQueries) *gin.Engine {
+func NewRouter(r receiver, q rocketQueries, hc healthChecker) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
-	h := handlers{receiver: r, queries: q}
+	h := handlers{receiver: r, queries: q, health: hc}
 
 	router := gin.New()
 	router.Use(gin.Recovery(), logRequests(), timeoutRequests(requestTimeout))
@@ -49,7 +51,10 @@ func NewRouter(r receiver, q rocketQueries) *gin.Engine {
 	router.GET("/rockets", h.listRockets)
 	router.GET("/rockets/:channel", h.getRocket)
 	router.GET("/rockets/:channel/messages", h.listRocketMessages)
-	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+	router.GET("/healthz", h.healthz)
+	router.GET("/docs", apiReference)
+	router.GET("/docs/swagger.json", apiSpec)
+	router.GET("/swagger/*any", redirectToDocs)
 
 	return router
 }

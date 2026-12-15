@@ -11,15 +11,16 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// @Summary	List launched rockets
-// @Tags		rockets
-// @Produce	json
-// @Param		sort	query		string	false	"Sort field"	Enums(channel,type,speed,mission,status,launchedAt)	default(channel)
-// @Param		order	query		string	false	"Sort order"	Enums(asc,desc)										default(asc)
-// @Success	200		{array}		rocketResponse
-// @Failure	400		{object}	errorResponse
-// @Failure	503		{object}	errorResponse
-// @Router		/rockets [get]
+// @Summary		List launched rockets
+// @Description	Returns every launched rocket; rockets still awaiting launch are hidden. The list can be sorted but not filtered: sort by channel, type, speed, mission, status or launchedAt, ascending or descending.
+// @Tags			rockets
+// @Produce		json
+// @Param			sort	query		string	false	"Field to sort by: channel, type, speed, mission, status or launchedAt"	Enums(channel,type,speed,mission,status,launchedAt)	default(channel)
+// @Param			order	query		string	false	"Sort direction: asc or desc"											Enums(asc,desc)										default(asc)
+// @Success		200		{array}		rocketResponse
+// @Failure		400		{object}	errorResponse
+// @Failure		503		{object}	errorResponse
+// @Router			/rockets [get]
 func (h handlers) listRockets(c *gin.Context) {
 	sort, err := usecase.ParseSortField(c.Query("sort"))
 	if err != nil {

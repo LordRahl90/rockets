@@ -59,6 +59,15 @@ type pageMetadata struct {
 	TotalPages   int64 `json:"totalPages" minimum:"0" example:"21"`
 } //	@name	rockets.PageMetadata
 
+const (
+	healthOK          = "ok"
+	healthUnavailable = "unavailable"
+)
+
+type healthResponse struct {
+	Status string `json:"status" enums:"ok,unavailable" example:"ok"`
+} //	@name	rockets.HealthResponse
+
 type errorResponse struct {
 	Error string `json:"error" example:"invalid message: missing metadata"`
 } //	@name	rockets.ErrorResponse
