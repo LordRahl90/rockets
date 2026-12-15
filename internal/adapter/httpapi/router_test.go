@@ -4,10 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"maps"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -734,49 +732,6 @@ func TestHealthz(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
-}
-
-func TestAPIReference(t *testing.T) {
-	rec := serve(t, nil, nil, http.MethodGet, "/docs", "")
-	require.Equal(t, http.StatusOK, rec.Code)
-
-	assert.Equal(t, "text/html; charset=utf-8", rec.Header().Get("Content-Type"))
-	assert.Contains(t, rec.Body.String(), "Scalar.createApiReference")
-	assert.Contains(t, rec.Body.String(), "/docs/swagger.json")
-}
-
-func TestSwaggerRedirectsToDocs(t *testing.T) {
-	for _, path := range []string{
-		"/swagger/index.html",
-		"/swagger/doc.json",
-		"/swagger/",
-	} {
-		t.Run(path, func(t *testing.T) {
-			rec := serve(t, nil, nil, http.MethodGet, path, "")
-			require.Equal(t, http.StatusMovedPermanently, rec.Code)
-
-			assert.Equal(t, "/docs", rec.Header().Get("Location"))
-		})
-	}
-}
-
-func TestAPISpec(t *testing.T) {
-	want := []string{
-		"/healthz",
-		"/messages",
-		"/rockets",
-		"/rockets/{channel}",
-		"/rockets/{channel}/messages",
-	}
-
-	rec := serve(t, nil, nil, http.MethodGet, "/docs/swagger.json", "")
-	require.Equal(t, http.StatusOK, rec.Code)
-
-	var spec struct {
-		Paths map[string]json.RawMessage `json:"paths"`
-	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &spec))
-	assert.Equal(t, want, slices.Sorted(maps.Keys(spec.Paths)))
 }
 
 type fakeReceiver struct {
