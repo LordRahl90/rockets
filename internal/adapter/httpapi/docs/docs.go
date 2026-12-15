@@ -34,7 +34,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/httpapi.messageRequest"
+                            "$ref": "#/definitions/rockets.MessageRequest"
                         }
                     }
                 ],
@@ -42,25 +42,25 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.messageResponse"
+                            "$ref": "#/definitions/rockets.MessageResponse"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     },
                     "413": {
                         "description": "Request Entity Too Large",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     }
                 }
@@ -109,20 +109,20 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/httpapi.rocketResponse"
+                                "$ref": "#/definitions/rockets.RocketResponse"
                             }
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     }
                 }
@@ -151,25 +151,25 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.rocketResponse"
+                            "$ref": "#/definitions/rockets.RocketResponse"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     }
                 }
@@ -215,25 +215,25 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.rocketMessagesResponse"
+                            "$ref": "#/definitions/rockets.RocketMessagesResponse"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.errorResponse"
+                            "$ref": "#/definitions/rockets.ErrorResponse"
                         }
                     }
                 }
@@ -241,7 +241,7 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "httpapi.errorResponse": {
+        "rockets.ErrorResponse": {
             "type": "object",
             "properties": {
                 "error": {
@@ -250,7 +250,7 @@ const docTemplate = `{
                 }
             }
         },
-        "httpapi.messageMetadata": {
+        "rockets.MessageMetadata": {
             "type": "object",
             "properties": {
                 "channel": {
@@ -281,18 +281,18 @@ const docTemplate = `{
                 }
             }
         },
-        "httpapi.messageRequest": {
+        "rockets.MessageRequest": {
             "type": "object",
             "properties": {
                 "message": {
                     "type": "object"
                 },
                 "metadata": {
-                    "$ref": "#/definitions/httpapi.messageMetadata"
+                    "$ref": "#/definitions/rockets.MessageMetadata"
                 }
             }
         },
-        "httpapi.messageResponse": {
+        "rockets.MessageResponse": {
             "type": "object",
             "properties": {
                 "outcome": {
@@ -307,7 +307,7 @@ const docTemplate = `{
                 }
             }
         },
-        "httpapi.pageMetadata": {
+        "rockets.PageMetadata": {
             "type": "object",
             "properties": {
                 "page": {
@@ -333,7 +333,7 @@ const docTemplate = `{
                 }
             }
         },
-        "httpapi.rocketMessageResponse": {
+        "rockets.RocketMessageResponse": {
             "type": "object",
             "properties": {
                 "message": {
@@ -380,21 +380,21 @@ const docTemplate = `{
                 }
             }
         },
-        "httpapi.rocketMessagesResponse": {
+        "rockets.RocketMessagesResponse": {
             "type": "object",
             "properties": {
                 "data": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/httpapi.rocketMessageResponse"
+                        "$ref": "#/definitions/rockets.RocketMessageResponse"
                     }
                 },
                 "metadata": {
-                    "$ref": "#/definitions/httpapi.pageMetadata"
+                    "$ref": "#/definitions/rockets.PageMetadata"
                 }
             }
         },
-        "httpapi.rocketResponse": {
+        "rockets.RocketResponse": {
             "type": "object",
             "properties": {
                 "channel": {
