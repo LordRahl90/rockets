@@ -1,7 +1,7 @@
 {
     "swagger": "2.0",
     "info": {
-        "description": "Ingests rocket telemetry messages and serves the current state of each rocket.",
+        "description": "Ingests rocket telemetry messages and serves the current state of each rocket while also exposing endpoints for historical messages for each rocket",
         "title": "Rockets API",
         "contact": {},
         "version": "1.0"

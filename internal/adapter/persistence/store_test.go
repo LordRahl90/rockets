@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"rockets/internal/app"
 	"rockets/internal/domain/rocket"
+	"rockets/internal/usecase"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -241,8 +241,8 @@ func TestGetNotFound(t *testing.T) {
 	}
 	for name, channel := range tests {
 		t.Run(name, func(t *testing.T) {
-			if _, err := s.Get(t.Context(), channel); !errors.Is(err, app.ErrNotFound) {
-				t.Errorf("err = %v, want %v", err, app.ErrNotFound)
+			if _, err := s.Get(t.Context(), channel); !errors.Is(err, usecase.ErrNotFound) {
+				t.Errorf("err = %v, want %v", err, usecase.ErrNotFound)
 			}
 		})
 	}
@@ -282,31 +282,31 @@ func TestListSorting(t *testing.T) {
 		all = append(all, get(t, s, sd.channel))
 	}
 
-	keys := map[app.SortField]func(a, b rocket.Snapshot) int{
-		app.SortByChannel:    func(a, b rocket.Snapshot) int { return cmp.Compare(a.Channel, b.Channel) },
-		app.SortByType:       func(a, b rocket.Snapshot) int { return cmp.Compare(a.Type, b.Type) },
-		app.SortBySpeed:      func(a, b rocket.Snapshot) int { return cmp.Compare(a.Speed, b.Speed) },
-		app.SortByMission:    func(a, b rocket.Snapshot) int { return cmp.Compare(a.Mission, b.Mission) },
-		app.SortByStatus:     func(a, b rocket.Snapshot) int { return cmp.Compare(a.Status, b.Status) },
-		app.SortByLaunchedAt: func(a, b rocket.Snapshot) int { return a.LaunchedAt.Compare(b.LaunchedAt) },
+	keys := map[usecase.SortField]func(a, b rocket.Snapshot) int{
+		usecase.SortByChannel:    func(a, b rocket.Snapshot) int { return cmp.Compare(a.Channel, b.Channel) },
+		usecase.SortByType:       func(a, b rocket.Snapshot) int { return cmp.Compare(a.Type, b.Type) },
+		usecase.SortBySpeed:      func(a, b rocket.Snapshot) int { return cmp.Compare(a.Speed, b.Speed) },
+		usecase.SortByMission:    func(a, b rocket.Snapshot) int { return cmp.Compare(a.Mission, b.Mission) },
+		usecase.SortByStatus:     func(a, b rocket.Snapshot) int { return cmp.Compare(a.Status, b.Status) },
+		usecase.SortByLaunchedAt: func(a, b rocket.Snapshot) int { return a.LaunchedAt.Compare(b.LaunchedAt) },
 	}
-	if len(keys) != len(app.SortFields) {
-		t.Fatalf("test covers %d sort fields, app has %d", len(keys), len(app.SortFields))
+	if len(keys) != len(usecase.SortFields) {
+		t.Fatalf("test covers %d sort fields, usecase has %d", len(keys), len(usecase.SortFields))
 	}
 
-	for _, field := range app.SortFields {
-		for _, order := range []app.SortOrder{app.Ascending, app.Descending} {
+	for _, field := range usecase.SortFields {
+		for _, order := range []usecase.SortOrder{usecase.Ascending, usecase.Descending} {
 			t.Run(string(field)+"_"+string(order), func(t *testing.T) {
 				want := slices.Clone(all)
 				slices.SortFunc(want, func(a, b rocket.Snapshot) int {
 					c := keys[field](a, b)
-					if order == app.Descending {
+					if order == usecase.Descending {
 						c = -c
 					}
 					return cmp.Or(c, cmp.Compare(a.Channel, b.Channel))
 				})
 
-				got, err := s.List(t.Context(), app.ListOptions{Sort: field, Order: order})
+				got, err := s.List(t.Context(), usecase.ListOptions{Sort: field, Order: order})
 				if err != nil {
 					t.Fatalf("list: %v", err)
 				}
@@ -390,7 +390,7 @@ func TestReplayingMessagesRebuildsRocket(t *testing.T) {
 	}
 }
 
-func states(records []app.MessageRecord) []string {
+func states(records []usecase.MessageRecord) []string {
 	out := make([]string, 0, len(records))
 	for _, r := range records {
 		out = append(out, fmt.Sprintf("%d %s", r.Event.Meta().Number, r.State))
@@ -398,13 +398,13 @@ func states(records []app.MessageRecord) []string {
 	return out
 }
 
-func messages(t *testing.T, s *Store, channel rocket.Channel) []app.MessageRecord {
+func messages(t *testing.T, s *Store, channel rocket.Channel) []usecase.MessageRecord {
 	t.Helper()
-	page, err := s.Messages(t.Context(), channel, app.Page{Number: 1, Size: app.MaxPageSize})
+	page, err := s.Messages(t.Context(), channel, usecase.Page{Number: 1, Size: usecase.MaxPageSize})
 	if err != nil {
 		t.Fatalf("messages: %v", err)
 	}
-	if page.TotalRecords > app.MaxPageSize {
+	if page.TotalRecords > usecase.MaxPageSize {
 		t.Fatalf("rocket has %d messages, more than one page", page.TotalRecords)
 	}
 	return page.Records
@@ -419,13 +419,13 @@ func TestMessagesPagination(t *testing.T) {
 	}
 
 	tests := []struct {
-		page        app.Page
+		page        usecase.Page
 		wantNumbers []rocket.MessageNumber
 	}{
-		{app.Page{Number: 1, Size: 10}, []rocket.MessageNumber{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}},
-		{app.Page{Number: 3, Size: 10}, []rocket.MessageNumber{21, 22, 23}},
-		{app.Page{Number: 4, Size: 10}, []rocket.MessageNumber{}},
-		{app.Page{Number: 2, Size: 7}, []rocket.MessageNumber{8, 9, 10, 11, 12, 13, 14}},
+		{usecase.Page{Number: 1, Size: 10}, []rocket.MessageNumber{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}},
+		{usecase.Page{Number: 3, Size: 10}, []rocket.MessageNumber{21, 22, 23}},
+		{usecase.Page{Number: 4, Size: 10}, []rocket.MessageNumber{}},
+		{usecase.Page{Number: 2, Size: 7}, []rocket.MessageNumber{8, 9, 10, 11, 12, 13, 14}},
 	}
 	for _, tt := range tests {
 		got, err := s.Messages(t.Context(), channel, tt.page)

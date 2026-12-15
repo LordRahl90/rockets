@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"rockets/internal/adapter/codec"
-	"rockets/internal/app"
 	"rockets/internal/domain/rocket"
+	"rockets/internal/usecase"
 )
 
 type messageRequest struct {
@@ -77,7 +77,7 @@ func newRocketResponse(s rocket.Snapshot) rocketResponse {
 	}
 }
 
-func newRocketMessageResponse(r app.MessageRecord) (rocketMessageResponse, error) {
+func newRocketMessageResponse(r usecase.MessageRecord) (rocketMessageResponse, error) {
 	payload, err := codec.EncodePayload(r.Event)
 	if err != nil {
 		return rocketMessageResponse{}, err
@@ -97,7 +97,7 @@ func newRocketMessageResponse(r app.MessageRecord) (rocketMessageResponse, error
 	return m, nil
 }
 
-func newRocketMessagesResponse(p app.MessagePage) (rocketMessagesResponse, error) {
+func newRocketMessagesResponse(p usecase.MessagePage) (rocketMessagesResponse, error) {
 	data := make([]rocketMessageResponse, 0, len(p.Records))
 	for _, record := range p.Records {
 		m, err := newRocketMessageResponse(record)

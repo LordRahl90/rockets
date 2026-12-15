@@ -9,8 +9,8 @@ import (
 
 	"rockets/internal/adapter/codec"
 	"rockets/internal/adapter/persistence/sqlcdb"
-	"rockets/internal/app"
 	"rockets/internal/domain/rocket"
+	"rockets/internal/usecase"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -118,12 +118,12 @@ func saveMessages(ctx context.Context, q *sqlcdb.Queries, before, after []rocket
 		}
 	}
 	for _, e := range result.Applied {
-		if err := markProcessed(ctx, q, e, app.MessageApplied); err != nil {
+		if err := markProcessed(ctx, q, e, usecase.MessageApplied); err != nil {
 			return err
 		}
 	}
 	for _, ignored := range result.Ignored {
-		if err := markProcessed(ctx, q, ignored.Event, app.MessageIgnored); err != nil {
+		if err := markProcessed(ctx, q, ignored.Event, usecase.MessageIgnored); err != nil {
 			return err
 		}
 	}
@@ -153,7 +153,7 @@ func toMessage(e rocket.Event) (message, error) {
 	}, nil
 }
 
-func markProcessed(ctx context.Context, q *sqlcdb.Queries, e rocket.Event, state app.MessageState) error {
+func markProcessed(ctx context.Context, q *sqlcdb.Queries, e rocket.Event, state usecase.MessageState) error {
 	m, err := toMessage(e)
 	if err != nil {
 		return err
@@ -172,10 +172,10 @@ func markProcessed(ctx context.Context, q *sqlcdb.Queries, e rocket.Event, state
 	return nil
 }
 
-func (s *Store) Messages(ctx context.Context, channel rocket.Channel, page app.Page) (app.MessagePage, error) {
+func (s *Store) Messages(ctx context.Context, channel rocket.Channel, page usecase.Page) (usecase.MessagePage, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
-		return app.MessagePage{}, fmt.Errorf("begin read of rocket %s messages: %w", channel, err)
+		return usecase.MessagePage{}, fmt.Errorf("begin read of rocket %s messages: %w", channel, err)
 	}
 	defer func() {
 		if err := tx.Rollback(context.WithoutCancel(ctx)); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
@@ -186,9 +186,9 @@ func (s *Store) Messages(ctx context.Context, channel rocket.Channel, page app.P
 
 	total, err := q.CountRocketMessages(ctx, channel.String())
 	if err != nil {
-		return app.MessagePage{}, fmt.Errorf("count messages of rocket %s: %w", channel, err)
+		return usecase.MessagePage{}, fmt.Errorf("count messages of rocket %s: %w", channel, err)
 	}
-	result := app.MessagePage{Records: []app.MessageRecord{}, Page: page, TotalRecords: total}
+	result := usecase.MessagePage{Records: []usecase.MessageRecord{}, Page: page, TotalRecords: total}
 	offset := page.Offset()
 	if offset >= total {
 		return result, nil
@@ -200,16 +200,16 @@ func (s *Store) Messages(ctx context.Context, channel rocket.Channel, page app.P
 		PageSize:   int32(page.Size),
 	})
 	if err != nil {
-		return app.MessagePage{}, fmt.Errorf("list messages of rocket %s: %w", channel, err)
+		return usecase.MessagePage{}, fmt.Errorf("list messages of rocket %s: %w", channel, err)
 	}
 	for _, row := range rows {
 		e, err := codec.Decode(row.Payload)
 		if err != nil {
-			return app.MessagePage{}, fmt.Errorf("decode message %d of rocket %s: %w", row.MessageNumber, channel, err)
+			return usecase.MessagePage{}, fmt.Errorf("decode message %d of rocket %s: %w", row.MessageNumber, channel, err)
 		}
-		result.Records = append(result.Records, app.MessageRecord{
+		result.Records = append(result.Records, usecase.MessageRecord{
 			Event:       e,
-			State:       app.MessageState(row.State),
+			State:       usecase.MessageState(row.State),
 			ReceivedAt:  fromTimestamptz(row.ReceivedAt),
 			ProcessedAt: fromTimestamptz(row.ProcessedAt),
 		})
@@ -220,7 +220,7 @@ func (s *Store) Messages(ctx context.Context, channel rocket.Channel, page app.P
 func (s *Store) Get(ctx context.Context, channel rocket.Channel) (rocket.Snapshot, error) {
 	row, err := s.queries.GetLaunchedRocket(ctx, channel.String())
 	if errors.Is(err, pgx.ErrNoRows) {
-		return rocket.Snapshot{}, app.ErrNotFound
+		return rocket.Snapshot{}, usecase.ErrNotFound
 	}
 	if err != nil {
 		return rocket.Snapshot{}, fmt.Errorf("get rocket %s: %w", channel, err)
@@ -228,7 +228,7 @@ func (s *Store) Get(ctx context.Context, channel rocket.Channel) (rocket.Snapsho
 	return toSnapshot(row), nil
 }
 
-func (s *Store) List(ctx context.Context, opts app.ListOptions) ([]rocket.Snapshot, error) {
+func (s *Store) List(ctx context.Context, opts usecase.ListOptions) ([]rocket.Snapshot, error) {
 	rows, err := s.queries.ListLaunchedRockets(ctx, sqlcdb.ListLaunchedRocketsParams{
 		Sort: string(opts.Sort),
 		Dir:  string(opts.Order),

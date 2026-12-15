@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"net/http"
 
-	"rockets/internal/app"
 	"rockets/internal/domain/rocket"
+	"rockets/internal/usecase"
 
 	"github.com/gin-gonic/gin"
 )
@@ -21,18 +21,18 @@ import (
 // @Failure	503		{object}	errorResponse
 // @Router		/rockets [get]
 func (h handlers) listRockets(c *gin.Context) {
-	sort, err := app.ParseSortField(c.Query("sort"))
+	sort, err := usecase.ParseSortField(c.Query("sort"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, errorResponse{Error: err.Error()})
 		return
 	}
-	order, err := app.ParseSortOrder(c.Query("order"))
+	order, err := usecase.ParseSortOrder(c.Query("order"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, errorResponse{Error: err.Error()})
 		return
 	}
 
-	snapshots, err := h.queries.List(c.Request.Context(), app.ListOptions{Sort: sort, Order: order})
+	snapshots, err := h.queries.List(c.Request.Context(), usecase.ListOptions{Sort: sort, Order: order})
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "list rockets failed", "error", err)
 		c.JSON(http.StatusServiceUnavailable, errorResponse{Error: "rockets could not be loaded, retry later"})
@@ -63,7 +63,7 @@ func (h handlers) getRocket(c *gin.Context) {
 	}
 
 	snapshot, err := h.queries.Get(c.Request.Context(), channel)
-	if errors.Is(err, app.ErrNotFound) {
+	if errors.Is(err, usecase.ErrNotFound) {
 		c.JSON(http.StatusNotFound, errorResponse{Error: err.Error()})
 		return
 	}
@@ -93,9 +93,9 @@ func (h handlers) listRocketMessages(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, errorResponse{Error: err.Error()})
 		return
 	}
-	page := app.ParsePage(c.Query("page"), c.Query("limit"))
+	page := usecase.ParsePage(c.Query("page"), c.Query("limit"))
 	result, err := h.queries.Messages(c.Request.Context(), channel, page)
-	if errors.Is(err, app.ErrNotFound) {
+	if errors.Is(err, usecase.ErrNotFound) {
 		c.JSON(http.StatusNotFound, errorResponse{Error: err.Error()})
 		return
 	}
