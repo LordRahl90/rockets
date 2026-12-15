@@ -10,9 +10,8 @@ ignores duplicates, and stores the result in Postgres.
 
 - **Brief → endpoints:** `POST /messages` receives the test program's messages, `GET /rockets/{channel}` returns one
   rocket's state, and `GET /rockets` lists all rockets, sortable by six fields.
-- **Verified with the default run:** 100,000 messages from the test program with its default settings, in about
-  4 minutes on a laptop running Docker Desktop: 0 failed requests and every message applied. Automated tests cover
-  every layer; see [Testing](#testing).
+- **Tested with the test program's default settings**, the same way the brief says it will be run. Automated tests
+  cover every layer; see [Testing](#testing).
 - **Core vs extras:** the core is the domain (`internal/domain/rocket`), the two use cases and the Postgres store.
   The message history endpoint, pagination, API reference, health check and CI are additions on top of the brief.
 - **Where to read first:** [Design](#design) for how ordering, duplicates and concurrency work, and
