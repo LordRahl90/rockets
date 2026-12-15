@@ -123,31 +123,87 @@ func TestUpdateShuffledDeliveryMatchesInOrder(t *testing.T) {
 	}{
 		{
 			"in order",
-			[]rocket.MessageNumber{1, 2, 3, 4, 5, 6, 7},
+			[]rocket.MessageNumber{
+				1,
+				2,
+				3,
+				4,
+				5,
+				6,
+				7,
+			},
 		},
 		{
 			"reversed",
-			[]rocket.MessageNumber{7, 6, 5, 4, 3, 2, 1},
+			[]rocket.MessageNumber{
+				7,
+				6,
+				5,
+				4,
+				3,
+				2,
+				1,
+			},
 		},
 		{
 			"shuffled a",
-			[]rocket.MessageNumber{2, 5, 1, 3, 7, 4, 6},
+			[]rocket.MessageNumber{
+				2,
+				5,
+				1,
+				3,
+				7,
+				4,
+				6,
+			},
 		},
 		{
 			"shuffled b",
-			[]rocket.MessageNumber{6, 7, 2, 5, 1, 3, 4},
+			[]rocket.MessageNumber{
+				6,
+				7,
+				2,
+				5,
+				1,
+				3,
+				4,
+			},
 		},
 		{
 			"shuffled c",
-			[]rocket.MessageNumber{5, 6, 3, 4, 2, 1, 7},
+			[]rocket.MessageNumber{
+				5,
+				6,
+				3,
+				4,
+				2,
+				1,
+				7,
+			},
 		},
 		{
 			"shuffled d",
-			[]rocket.MessageNumber{6, 3, 5, 4, 7, 2, 1},
+			[]rocket.MessageNumber{
+				6,
+				3,
+				5,
+				4,
+				7,
+				2,
+				1,
+			},
 		},
 		{
 			"shuffled e",
-			[]rocket.MessageNumber{6, 1, 7, 2, 4, 5, 3},
+			[]rocket.MessageNumber{
+				6,
+				1,
+				7,
+				2,
+				4,
+				5,
+				3,
+			},
 		},
 	}
 
@@ -164,7 +220,14 @@ func TestUpdateShuffledDeliveryMatchesInOrder(t *testing.T) {
 func TestUpdatePendingSurvivesBetweenCalls(t *testing.T) {
 	s := newTestStore(t)
 	channel := rocket.Channel("e1a2c3d4-0000-4000-8000-000000000004")
-	recordNumbers(t, s, flight(channel), []rocket.MessageNumber{2, 3, 4, 5, 6, 7})
+	recordNumbers(t, s, flight(channel), []rocket.MessageNumber{
+		2,
+		3,
+		4,
+		5,
+		6,
+		7,
+	})
 
 	var restored rocket.Snapshot
 	err := s.Update(t.Context(), channel, func(r *rocket.Rocket) (rocket.Result, error) {
@@ -201,12 +264,16 @@ func TestGetNotFound(t *testing.T) {
 	}{
 		{
 			"unknown",
-			[]rocket.Event{increased(awaiting, 2, 10)},
+			[]rocket.Event{
+				increased(awaiting, 2, 10),
+			},
 			"f1a2c3d4-0000-4000-8000-000000000099",
 		},
 		{
 			"awaiting launch",
-			[]rocket.Event{increased(awaiting, 2, 10)},
+			[]rocket.Event{
+				increased(awaiting, 2, 10),
+			},
 			awaiting,
 		},
 	}
@@ -242,14 +309,20 @@ func TestListSorting(t *testing.T) {
 			LaunchSpeed: 100,
 			Mission:     "Apollo",
 		},
-		rocket.Exploded{Metadata: metaAt(vegaChannel, 2, 2*time.Hour+time.Minute), Reason: "BOOM"},
+		rocket.Exploded{
+			Metadata: metaAt(vegaChannel, 2, 2*time.Hour+time.Minute),
+			Reason:   "BOOM",
+		},
 		rocket.Launched{
 			Metadata:    metaAt(arianeChannel, 1, time.Hour),
 			Type:        "Ariane",
 			LaunchSpeed: 400,
 			Mission:     "Dragon",
 		},
-		rocket.Exploded{Metadata: metaAt(arianeChannel, 2, time.Hour+time.Minute), Reason: "BOOM"},
+		rocket.Exploded{
+			Metadata: metaAt(arianeChannel, 2, time.Hour+time.Minute),
+			Reason:   "BOOM",
+		},
 		rocket.Launched{
 			Metadata:    metaAt(falconChannel, 1, 3*time.Hour),
 			Type:        "Falcon",
@@ -308,71 +381,173 @@ func TestListSorting(t *testing.T) {
 	}{
 		{
 			"channel ascending",
-			usecase.ListOptions{Sort: usecase.SortByChannel, Order: usecase.Ascending},
-			[]rocket.Snapshot{vega, falcon, soyuz, ariane},
+			usecase.ListOptions{
+				Sort:  usecase.SortByChannel,
+				Order: usecase.Ascending,
+			},
+			[]rocket.Snapshot{
+				vega,
+				falcon,
+				soyuz,
+				ariane,
+			},
 		},
 		{
 			"channel descending",
-			usecase.ListOptions{Sort: usecase.SortByChannel, Order: usecase.Descending},
-			[]rocket.Snapshot{ariane, soyuz, falcon, vega},
+			usecase.ListOptions{
+				Sort:  usecase.SortByChannel,
+				Order: usecase.Descending,
+			},
+			[]rocket.Snapshot{
+				ariane,
+				soyuz,
+				falcon,
+				vega,
+			},
 		},
 		{
 			"type ascending",
-			usecase.ListOptions{Sort: usecase.SortByType, Order: usecase.Ascending},
-			[]rocket.Snapshot{ariane, falcon, soyuz, vega},
+			usecase.ListOptions{
+				Sort:  usecase.SortByType,
+				Order: usecase.Ascending,
+			},
+			[]rocket.Snapshot{
+				ariane,
+				falcon,
+				soyuz,
+				vega,
+			},
 		},
 		{
 			"type descending",
-			usecase.ListOptions{Sort: usecase.SortByType, Order: usecase.Descending},
-			[]rocket.Snapshot{vega, soyuz, falcon, ariane},
+			usecase.ListOptions{
+				Sort:  usecase.SortByType,
+				Order: usecase.Descending,
+			},
+			[]rocket.Snapshot{
+				vega,
+				soyuz,
+				falcon,
+				ariane,
+			},
 		},
 		{
 			"speed ascending",
-			usecase.ListOptions{Sort: usecase.SortBySpeed, Order: usecase.Ascending},
-			[]rocket.Snapshot{vega, ariane, falcon, soyuz},
+			usecase.ListOptions{
+				Sort:  usecase.SortBySpeed,
+				Order: usecase.Ascending,
+			},
+			[]rocket.Snapshot{
+				vega,
+				ariane,
+				falcon,
+				soyuz,
+			},
 		},
 		{
 			"speed descending",
-			usecase.ListOptions{Sort: usecase.SortBySpeed, Order: usecase.Descending},
-			[]rocket.Snapshot{soyuz, falcon, ariane, vega},
+			usecase.ListOptions{
+				Sort:  usecase.SortBySpeed,
+				Order: usecase.Descending,
+			},
+			[]rocket.Snapshot{
+				soyuz,
+				falcon,
+				ariane,
+				vega,
+			},
 		},
 		{
 			"mission ascending",
-			usecase.ListOptions{Sort: usecase.SortByMission, Order: usecase.Ascending},
-			[]rocket.Snapshot{vega, falcon, soyuz, ariane},
+			usecase.ListOptions{
+				Sort:  usecase.SortByMission,
+				Order: usecase.Ascending,
+			},
+			[]rocket.Snapshot{
+				vega,
+				falcon,
+				soyuz,
+				ariane,
+			},
 		},
 		{
 			"mission descending",
-			usecase.ListOptions{Sort: usecase.SortByMission, Order: usecase.Descending},
-			[]rocket.Snapshot{ariane, soyuz, falcon, vega},
+			usecase.ListOptions{
+				Sort:  usecase.SortByMission,
+				Order: usecase.Descending,
+			},
+			[]rocket.Snapshot{
+				ariane,
+				soyuz,
+				falcon,
+				vega,
+			},
 		},
 		{
 			"status ascending",
-			usecase.ListOptions{Sort: usecase.SortByStatus, Order: usecase.Ascending},
-			[]rocket.Snapshot{vega, ariane, falcon, soyuz},
+			usecase.ListOptions{
+				Sort:  usecase.SortByStatus,
+				Order: usecase.Ascending,
+			},
+			[]rocket.Snapshot{
+				vega,
+				ariane,
+				falcon,
+				soyuz,
+			},
 		},
 		{
 			"status descending",
-			usecase.ListOptions{Sort: usecase.SortByStatus, Order: usecase.Descending},
-			[]rocket.Snapshot{falcon, soyuz, vega, ariane},
+			usecase.ListOptions{
+				Sort:  usecase.SortByStatus,
+				Order: usecase.Descending,
+			},
+			[]rocket.Snapshot{
+				falcon,
+				soyuz,
+				vega,
+				ariane,
+			},
 		},
 		{
 			"launchedAt ascending",
-			usecase.ListOptions{Sort: usecase.SortByLaunchedAt, Order: usecase.Ascending},
-			[]rocket.Snapshot{ariane, vega, falcon, soyuz},
+			usecase.ListOptions{
+				Sort:  usecase.SortByLaunchedAt,
+				Order: usecase.Ascending,
+			},
+			[]rocket.Snapshot{
+				ariane,
+				vega,
+				falcon,
+				soyuz,
+			},
 		},
 		{
 			"launchedAt descending",
-			usecase.ListOptions{Sort: usecase.SortByLaunchedAt, Order: usecase.Descending},
-			[]rocket.Snapshot{soyuz, falcon, vega, ariane},
+			usecase.ListOptions{
+				Sort:  usecase.SortByLaunchedAt,
+				Order: usecase.Descending,
+			},
+			[]rocket.Snapshot{
+				soyuz,
+				falcon,
+				vega,
+				ariane,
+			},
 		},
 	}
 
 	every := make([]usecase.ListOptions, 0, 2*len(usecase.SortFields))
 	for _, field := range usecase.SortFields {
 		every = append(every,
-			usecase.ListOptions{Sort: field, Order: usecase.Ascending},
-			usecase.ListOptions{Sort: field, Order: usecase.Descending},
+			usecase.ListOptions{
+				Sort:  field,
+				Order: usecase.Ascending,
+			},
+			usecase.ListOptions{
+				Sort:  field,
+				Order: usecase.Descending,
+			},
 		)
 	}
 	covered := make([]usecase.ListOptions, 0, len(tests))
@@ -398,28 +573,66 @@ func TestMessagesRecordEveryMessageOnceWithItsState(t *testing.T) {
 	channel := rocket.Channel("a2a2c3d4-0000-4000-8000-000000000010")
 	events := flight(channel)
 
-	recordNumbers(t, s, events, []rocket.MessageNumber{3, 2, 2})
+	recordNumbers(t, s, events, []rocket.MessageNumber{
+		3,
+		2,
+		2,
+	})
 
 	pending := messages(t, s, channel)
 	assertPendingTimes(t, pending)
 	wantPending := []usecase.MessageRecord{
-		{Event: increased(channel, 2, 3000), State: usecase.MessagePending},
-		{Event: decreased(channel, 3, 1200), State: usecase.MessagePending},
+		{
+			Event: increased(channel, 2, 3000),
+			State: usecase.MessagePending,
+		},
+		{
+			Event: decreased(channel, 3, 1200),
+			State: usecase.MessagePending,
+		},
 	}
 	assert.Equal(t, wantPending, withoutTimes(pending))
 
-	recordNumbers(t, s, events, []rocket.MessageNumber{4, 5, 6, 7, 1, 1})
+	recordNumbers(t, s, events, []rocket.MessageNumber{
+		4,
+		5,
+		6,
+		7,
+		1,
+		1,
+	})
 
 	all := messages(t, s, channel)
 	assertProcessedTimes(t, all)
 	wantAll := []usecase.MessageRecord{
-		{Event: launched(channel, 1, "Falcon-9", 500, "ARTEMIS"), State: usecase.MessageApplied},
-		{Event: increased(channel, 2, 3000), State: usecase.MessageApplied},
-		{Event: decreased(channel, 3, 1200), State: usecase.MessageApplied},
-		{Event: missionChanged(channel, 4, "SHUTTLE_MIR"), State: usecase.MessageApplied},
-		{Event: increased(channel, 5, 700), State: usecase.MessageApplied},
-		{Event: exploded(channel, 6, "PRESSURE_VESSEL_FAILURE"), State: usecase.MessageApplied},
-		{Event: increased(channel, 7, 100), State: usecase.MessageIgnored},
+		{
+			Event: launched(channel, 1, "Falcon-9", 500, "ARTEMIS"),
+			State: usecase.MessageApplied,
+		},
+		{
+			Event: increased(channel, 2, 3000),
+			State: usecase.MessageApplied,
+		},
+		{
+			Event: decreased(channel, 3, 1200),
+			State: usecase.MessageApplied,
+		},
+		{
+			Event: missionChanged(channel, 4, "SHUTTLE_MIR"),
+			State: usecase.MessageApplied,
+		},
+		{
+			Event: increased(channel, 5, 700),
+			State: usecase.MessageApplied,
+		},
+		{
+			Event: exploded(channel, 6, "PRESSURE_VESSEL_FAILURE"),
+			State: usecase.MessageApplied,
+		},
+		{
+			Event: increased(channel, 7, 100),
+			State: usecase.MessageIgnored,
+		},
 	}
 	assert.Equal(t, wantAll, withoutTimes(all))
 }
@@ -427,7 +640,17 @@ func TestMessagesRecordEveryMessageOnceWithItsState(t *testing.T) {
 func TestReplayingMessagesRebuildsRocket(t *testing.T) {
 	s := newTestStore(t)
 	channel := rocket.Channel("b2a2c3d4-0000-4000-8000-000000000011")
-	recordNumbers(t, s, flight(channel), []rocket.MessageNumber{5, 4, 6, 1, 6, 4, 7, 2, 3})
+	recordNumbers(t, s, flight(channel), []rocket.MessageNumber{
+		5,
+		4,
+		6,
+		1,
+		6,
+		4,
+		7,
+		2,
+		3,
+	})
 
 	replayed := rocket.New(channel)
 	for _, m := range messages(t, s, channel) {
@@ -444,7 +667,9 @@ func TestReplayingMessagesRebuildsRocket(t *testing.T) {
 
 func TestMessagesPagination(t *testing.T) {
 	channel := rocket.Channel("c2a2c3d4-0000-4000-8000-000000000012")
-	given := []rocket.Event{launched(channel, 1, "Falcon-9", 500, "ARTEMIS")}
+	given := []rocket.Event{
+		launched(channel, 1, "Falcon-9", 500, "ARTEMIS"),
+	}
 	for n := rocket.MessageNumber(2); n <= 23; n++ {
 		given = append(given, increased(channel, n, 1))
 	}
@@ -456,60 +681,144 @@ func TestMessagesPagination(t *testing.T) {
 	}{
 		{
 			"first page",
-			usecase.Page{Number: 1, Size: 10},
+			usecase.Page{
+				Number: 1,
+				Size:   10,
+			},
 			usecase.MessagePage{
 				Records: []usecase.MessageRecord{
-					{Event: launched(channel, 1, "Falcon-9", 500, "ARTEMIS"), State: usecase.MessageApplied},
-					{Event: increased(channel, 2, 1), State: usecase.MessageApplied},
-					{Event: increased(channel, 3, 1), State: usecase.MessageApplied},
-					{Event: increased(channel, 4, 1), State: usecase.MessageApplied},
-					{Event: increased(channel, 5, 1), State: usecase.MessageApplied},
-					{Event: increased(channel, 6, 1), State: usecase.MessageApplied},
-					{Event: increased(channel, 7, 1), State: usecase.MessageApplied},
-					{Event: increased(channel, 8, 1), State: usecase.MessageApplied},
-					{Event: increased(channel, 9, 1), State: usecase.MessageApplied},
-					{Event: increased(channel, 10, 1), State: usecase.MessageApplied},
+					{
+						Event: launched(channel, 1, "Falcon-9", 500, "ARTEMIS"),
+						State: usecase.MessageApplied,
+					},
+					{
+						Event: increased(channel, 2, 1),
+						State: usecase.MessageApplied,
+					},
+					{
+						Event: increased(channel, 3, 1),
+						State: usecase.MessageApplied,
+					},
+					{
+						Event: increased(channel, 4, 1),
+						State: usecase.MessageApplied,
+					},
+					{
+						Event: increased(channel, 5, 1),
+						State: usecase.MessageApplied,
+					},
+					{
+						Event: increased(channel, 6, 1),
+						State: usecase.MessageApplied,
+					},
+					{
+						Event: increased(channel, 7, 1),
+						State: usecase.MessageApplied,
+					},
+					{
+						Event: increased(channel, 8, 1),
+						State: usecase.MessageApplied,
+					},
+					{
+						Event: increased(channel, 9, 1),
+						State: usecase.MessageApplied,
+					},
+					{
+						Event: increased(channel, 10, 1),
+						State: usecase.MessageApplied,
+					},
 				},
-				Page:         usecase.Page{Number: 1, Size: 10},
+				Page: usecase.Page{
+					Number: 1,
+					Size:   10,
+				},
 				TotalRecords: 23,
 			},
 		},
 		{
 			"partial last page",
-			usecase.Page{Number: 3, Size: 10},
+			usecase.Page{
+				Number: 3,
+				Size:   10,
+			},
 			usecase.MessagePage{
 				Records: []usecase.MessageRecord{
-					{Event: increased(channel, 21, 1), State: usecase.MessageApplied},
-					{Event: increased(channel, 22, 1), State: usecase.MessageApplied},
-					{Event: increased(channel, 23, 1), State: usecase.MessageApplied},
+					{
+						Event: increased(channel, 21, 1),
+						State: usecase.MessageApplied,
+					},
+					{
+						Event: increased(channel, 22, 1),
+						State: usecase.MessageApplied,
+					},
+					{
+						Event: increased(channel, 23, 1),
+						State: usecase.MessageApplied,
+					},
 				},
-				Page:         usecase.Page{Number: 3, Size: 10},
+				Page: usecase.Page{
+					Number: 3,
+					Size:   10,
+				},
 				TotalRecords: 23,
 			},
 		},
 		{
 			"page past the end",
-			usecase.Page{Number: 4, Size: 10},
+			usecase.Page{
+				Number: 4,
+				Size:   10,
+			},
 			usecase.MessagePage{
-				Records:      []usecase.MessageRecord{},
-				Page:         usecase.Page{Number: 4, Size: 10},
+				Records: []usecase.MessageRecord{},
+				Page: usecase.Page{
+					Number: 4,
+					Size:   10,
+				},
 				TotalRecords: 23,
 			},
 		},
 		{
 			"odd page size",
-			usecase.Page{Number: 2, Size: 7},
+			usecase.Page{
+				Number: 2,
+				Size:   7,
+			},
 			usecase.MessagePage{
 				Records: []usecase.MessageRecord{
-					{Event: increased(channel, 8, 1), State: usecase.MessageApplied},
-					{Event: increased(channel, 9, 1), State: usecase.MessageApplied},
-					{Event: increased(channel, 10, 1), State: usecase.MessageApplied},
-					{Event: increased(channel, 11, 1), State: usecase.MessageApplied},
-					{Event: increased(channel, 12, 1), State: usecase.MessageApplied},
-					{Event: increased(channel, 13, 1), State: usecase.MessageApplied},
-					{Event: increased(channel, 14, 1), State: usecase.MessageApplied},
+					{
+						Event: increased(channel, 8, 1),
+						State: usecase.MessageApplied,
+					},
+					{
+						Event: increased(channel, 9, 1),
+						State: usecase.MessageApplied,
+					},
+					{
+						Event: increased(channel, 10, 1),
+						State: usecase.MessageApplied,
+					},
+					{
+						Event: increased(channel, 11, 1),
+						State: usecase.MessageApplied,
+					},
+					{
+						Event: increased(channel, 12, 1),
+						State: usecase.MessageApplied,
+					},
+					{
+						Event: increased(channel, 13, 1),
+						State: usecase.MessageApplied,
+					},
+					{
+						Event: increased(channel, 14, 1),
+						State: usecase.MessageApplied,
+					},
 				},
-				Page:         usecase.Page{Number: 2, Size: 7},
+				Page: usecase.Page{
+					Number: 2,
+					Size:   7,
+				},
 				TotalRecords: 23,
 			},
 		},
@@ -562,7 +871,10 @@ func launched(
 }
 
 func increased(channel rocket.Channel, number rocket.MessageNumber, by rocket.Speed) rocket.Event {
-	return rocket.SpeedIncreased{Metadata: meta(channel, number), By: by}
+	return rocket.SpeedIncreased{
+		Metadata: meta(channel, number),
+		By:       by,
+	}
 }
 
 func meta(channel rocket.Channel, number rocket.MessageNumber) rocket.Metadata {
@@ -610,15 +922,24 @@ func recordNumbers(t *testing.T, s *Store, events []rocket.Event, numbers []rock
 }
 
 func decreased(channel rocket.Channel, number rocket.MessageNumber, by rocket.Speed) rocket.Event {
-	return rocket.SpeedDecreased{Metadata: meta(channel, number), By: by}
+	return rocket.SpeedDecreased{
+		Metadata: meta(channel, number),
+		By:       by,
+	}
 }
 
 func missionChanged(channel rocket.Channel, number rocket.MessageNumber, mission string) rocket.Event {
-	return rocket.MissionChanged{Metadata: meta(channel, number), NewMission: rocket.Mission(mission)}
+	return rocket.MissionChanged{
+		Metadata:   meta(channel, number),
+		NewMission: rocket.Mission(mission),
+	}
 }
 
 func exploded(channel rocket.Channel, number rocket.MessageNumber, reason string) rocket.Event {
-	return rocket.Exploded{Metadata: meta(channel, number), Reason: rocket.ExplosionReason(reason)}
+	return rocket.Exploded{
+		Metadata: meta(channel, number),
+		Reason:   rocket.ExplosionReason(reason),
+	}
 }
 
 func recordAll(t *testing.T, s *Store, events []rocket.Event) {
@@ -629,12 +950,19 @@ func recordAll(t *testing.T, s *Store, events []rocket.Event) {
 }
 
 func metaAt(channel rocket.Channel, number rocket.MessageNumber, offset time.Duration) rocket.Metadata {
-	return rocket.Metadata{Channel: channel, Number: number, Time: baseTime.Add(offset)}
+	return rocket.Metadata{
+		Channel: channel,
+		Number:  number,
+		Time:    baseTime.Add(offset),
+	}
 }
 
 func messages(t *testing.T, s *Store, channel rocket.Channel) []usecase.MessageRecord {
 	t.Helper()
-	page, err := s.Messages(t.Context(), channel, usecase.Page{Number: 1, Size: usecase.MaxPageSize})
+	page, err := s.Messages(t.Context(), channel, usecase.Page{
+		Number: 1,
+		Size:   usecase.MaxPageSize,
+	})
 	require.NoError(t, err)
 	require.LessOrEqual(t, page.TotalRecords, int64(usecase.MaxPageSize), "messages must fit on one page")
 	return page.Records

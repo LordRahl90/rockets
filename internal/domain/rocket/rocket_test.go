@@ -57,7 +57,10 @@ func TestRecordProducesSameStateInAnyOrder(t *testing.T) {
 		tests = append(tests, struct {
 			name   string
 			events []Event
-		}{fmt.Sprintf("shuffled %d", seed), events})
+		}{
+			fmt.Sprintf("shuffled %d", seed),
+			events,
+		})
 	}
 
 	for _, tt := range tests {
@@ -82,28 +85,36 @@ func TestRecordIgnoresDuplicates(t *testing.T) {
 			"launch redelivered",
 			midFlightRocket(),
 			launched(channelA, 1, 500),
-			Result{Outcome: OutcomeDuplicate},
+			Result{
+				Outcome: OutcomeDuplicate,
+			},
 			midFlightRocket(),
 		},
 		{
 			"speed increase redelivered",
 			midFlightRocket(),
 			increased(channelA, 2, 3000),
-			Result{Outcome: OutcomeDuplicate},
+			Result{
+				Outcome: OutcomeDuplicate,
+			},
 			midFlightRocket(),
 		},
 		{
 			"speed decrease redelivered",
 			midFlightRocket(),
 			decreased(channelA, 3, 1500),
-			Result{Outcome: OutcomeDuplicate},
+			Result{
+				Outcome: OutcomeDuplicate,
+			},
 			midFlightRocket(),
 		},
 		{
 			"mission change redelivered",
 			midFlightRocket(),
 			missionChanged(channelA, 4, "SHUTTLE_MIR"),
-			Result{Outcome: OutcomeDuplicate},
+			Result{
+				Outcome: OutcomeDuplicate,
+			},
 			midFlightRocket(),
 		},
 	}
@@ -131,7 +142,9 @@ func TestRecordIgnoresDuplicateOfPendingMessage(t *testing.T) {
 	got, err := r.Record(increased(channelA, 3, 10))
 	require.NoError(t, err)
 
-	assert.Equal(t, Result{Outcome: OutcomeDuplicate}, got)
+	assert.Equal(t, Result{
+		Outcome: OutcomeDuplicate,
+	}, got)
 	assert.Equal(t, &Rocket{
 		channel: channelA,
 		status:  StatusAwaitingLaunch,
@@ -153,7 +166,9 @@ func TestRecordBuffersMessagesAfterGap(t *testing.T) {
 			"first message after gap",
 			flyingRocket(),
 			increased(channelA, 3, 10),
-			Result{Outcome: OutcomeBuffered},
+			Result{
+				Outcome: OutcomeBuffered,
+			},
 			&Rocket{
 				channel:     channelA,
 				status:      StatusInFlight,
@@ -163,7 +178,9 @@ func TestRecordBuffersMessagesAfterGap(t *testing.T) {
 				launchedAt:  meta(channelA, 1).Time,
 				updatedAt:   meta(channelA, 1).Time,
 				lastApplied: 1,
-				pending:     map[MessageNumber]Event{3: increased(channelA, 3, 10)},
+				pending: map[MessageNumber]Event{
+					3: increased(channelA, 3, 10),
+				},
 			},
 		},
 		{
@@ -183,7 +200,9 @@ func TestRecordBuffersMessagesAfterGap(t *testing.T) {
 				},
 			},
 			increased(channelA, 5, 30),
-			Result{Outcome: OutcomeBuffered},
+			Result{
+				Outcome: OutcomeBuffered,
+			},
 			&Rocket{
 				channel:     channelA,
 				status:      StatusInFlight,
@@ -204,18 +223,24 @@ func TestRecordBuffersMessagesAfterGap(t *testing.T) {
 			"speed change before launch",
 			awaitingRocket(),
 			increased(channelA, 2, 250),
-			Result{Outcome: OutcomeBuffered},
+			Result{
+				Outcome: OutcomeBuffered,
+			},
 			&Rocket{
 				channel: channelA,
 				status:  StatusAwaitingLaunch,
-				pending: map[MessageNumber]Event{2: increased(channelA, 2, 250)},
+				pending: map[MessageNumber]Event{
+					2: increased(channelA, 2, 250),
+				},
 			},
 		},
 		{
 			"speed change after explosion with a gap",
 			explodedRocket(),
 			increased(channelA, 4, 100),
-			Result{Outcome: OutcomeBuffered},
+			Result{
+				Outcome: OutcomeBuffered,
+			},
 			&Rocket{
 				channel:     channelA,
 				status:      StatusExploded,
@@ -226,7 +251,9 @@ func TestRecordBuffersMessagesAfterGap(t *testing.T) {
 				launchedAt:  meta(channelA, 1).Time,
 				updatedAt:   meta(channelA, 2).Time,
 				lastApplied: 2,
-				pending:     map[MessageNumber]Event{4: increased(channelA, 4, 100)},
+				pending: map[MessageNumber]Event{
+					4: increased(channelA, 4, 100),
+				},
 			},
 		},
 	}
@@ -294,12 +321,17 @@ func TestRecordReleasesBufferedMessagesWhenGapIsFilled(t *testing.T) {
 			&Rocket{
 				channel: channelA,
 				status:  StatusAwaitingLaunch,
-				pending: map[MessageNumber]Event{2: increased(channelA, 2, 250)},
+				pending: map[MessageNumber]Event{
+					2: increased(channelA, 2, 250),
+				},
 			},
 			launched(channelA, 1, 500),
 			Result{
 				Outcome: OutcomeApplied,
-				Applied: []Event{launched(channelA, 1, 500), increased(channelA, 2, 250)},
+				Applied: []Event{
+					launched(channelA, 1, 500),
+					increased(channelA, 2, 250),
+				},
 			},
 			&Rocket{
 				channel:     channelA,
@@ -362,14 +394,22 @@ func TestRecordReleasesBufferedMessagesWhenGapIsFilled(t *testing.T) {
 				launchedAt:  meta(channelA, 1).Time,
 				updatedAt:   meta(channelA, 2).Time,
 				lastApplied: 2,
-				pending:     map[MessageNumber]Event{4: increased(channelA, 4, 100)},
+				pending: map[MessageNumber]Event{
+					4: increased(channelA, 4, 100),
+				},
 			},
 			missionChanged(channelA, 3, "APOLLO"),
 			Result{
 				Outcome: OutcomeIgnored,
 				Ignored: []IgnoredEvent{
-					{Event: missionChanged(channelA, 3, "APOLLO"), Status: StatusExploded},
-					{Event: increased(channelA, 4, 100), Status: StatusExploded},
+					{
+						Event:  missionChanged(channelA, 3, "APOLLO"),
+						Status: StatusExploded,
+					},
+					{
+						Event:  increased(channelA, 4, 100),
+						Status: StatusExploded,
+					},
 				},
 			},
 			&Rocket{
@@ -408,7 +448,12 @@ func TestSpeedNeverGoesBelowZero(t *testing.T) {
 	got, err := r.Record(decreased(channelA, 2, 5000))
 	require.NoError(t, err)
 
-	assert.Equal(t, Result{Outcome: OutcomeApplied, Applied: []Event{decreased(channelA, 2, 5000)}}, got)
+	assert.Equal(t, Result{
+		Outcome: OutcomeApplied,
+		Applied: []Event{
+			decreased(channelA, 2, 5000),
+		},
+	}, got)
 	assert.Equal(t, &Rocket{
 		channel:     channelA,
 		status:      StatusInFlight,
@@ -590,7 +635,9 @@ func TestRestoreRejectsInvalidSnapshots(t *testing.T) {
 				LaunchedAt:  meta(channelA, 1).Time,
 				UpdatedAt:   meta(channelA, 1).Time,
 				LastApplied: 1,
-				Pending:     []Event{increased(channelA, 1, 1)},
+				Pending: []Event{
+					increased(channelA, 1, 1),
+				},
 			},
 		},
 		{
@@ -604,7 +651,9 @@ func TestRestoreRejectsInvalidSnapshots(t *testing.T) {
 				LaunchedAt:  meta(channelA, 1).Time,
 				UpdatedAt:   meta(channelA, 1).Time,
 				LastApplied: 1,
-				Pending:     []Event{increased(channelB, 3, 1)},
+				Pending: []Event{
+					increased(channelB, 3, 1),
+				},
 			},
 		},
 		{
@@ -618,7 +667,10 @@ func TestRestoreRejectsInvalidSnapshots(t *testing.T) {
 				LaunchedAt:  meta(channelA, 1).Time,
 				UpdatedAt:   meta(channelA, 1).Time,
 				LastApplied: 1,
-				Pending:     []Event{increased(channelA, 3, 1), decreased(channelA, 3, 1)},
+				Pending: []Event{
+					increased(channelA, 3, 1),
+					decreased(channelA, 3, 1),
+				},
 			},
 		},
 	}

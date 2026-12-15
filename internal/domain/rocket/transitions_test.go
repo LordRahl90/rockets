@@ -107,7 +107,12 @@ func TestAllowedTransitions(t *testing.T) {
 			"explosion in flight",
 			flyingRocket(),
 			exploded(channelA, 2),
-			Result{Outcome: OutcomeApplied, Applied: []Event{exploded(channelA, 2)}},
+			Result{
+				Outcome: OutcomeApplied,
+				Applied: []Event{
+					exploded(channelA, 2),
+				},
+			},
 			&Rocket{
 				channel:     channelA,
 				status:      StatusExploded,
@@ -148,7 +153,12 @@ func TestIgnoredTransitions(t *testing.T) {
 			increased(channelA, 1, 100),
 			Result{
 				Outcome: OutcomeIgnored,
-				Ignored: []IgnoredEvent{{Event: increased(channelA, 1, 100), Status: StatusAwaitingLaunch}},
+				Ignored: []IgnoredEvent{
+					{
+						Event:  increased(channelA, 1, 100),
+						Status: StatusAwaitingLaunch,
+					},
+				},
 			},
 			&Rocket{
 				channel:     channelA,
@@ -163,7 +173,12 @@ func TestIgnoredTransitions(t *testing.T) {
 			decreased(channelA, 1, 100),
 			Result{
 				Outcome: OutcomeIgnored,
-				Ignored: []IgnoredEvent{{Event: decreased(channelA, 1, 100), Status: StatusAwaitingLaunch}},
+				Ignored: []IgnoredEvent{
+					{
+						Event:  decreased(channelA, 1, 100),
+						Status: StatusAwaitingLaunch,
+					},
+				},
 			},
 			&Rocket{
 				channel:     channelA,
@@ -178,7 +193,12 @@ func TestIgnoredTransitions(t *testing.T) {
 			missionChanged(channelA, 1, "GEMINI"),
 			Result{
 				Outcome: OutcomeIgnored,
-				Ignored: []IgnoredEvent{{Event: missionChanged(channelA, 1, "GEMINI"), Status: StatusAwaitingLaunch}},
+				Ignored: []IgnoredEvent{
+					{
+						Event:  missionChanged(channelA, 1, "GEMINI"),
+						Status: StatusAwaitingLaunch,
+					},
+				},
 			},
 			&Rocket{
 				channel:     channelA,
@@ -193,7 +213,12 @@ func TestIgnoredTransitions(t *testing.T) {
 			exploded(channelA, 1),
 			Result{
 				Outcome: OutcomeIgnored,
-				Ignored: []IgnoredEvent{{Event: exploded(channelA, 1), Status: StatusAwaitingLaunch}},
+				Ignored: []IgnoredEvent{
+					{
+						Event:  exploded(channelA, 1),
+						Status: StatusAwaitingLaunch,
+					},
+				},
 			},
 			&Rocket{
 				channel:     channelA,
@@ -208,7 +233,12 @@ func TestIgnoredTransitions(t *testing.T) {
 			launched(channelA, 2, 7),
 			Result{
 				Outcome: OutcomeIgnored,
-				Ignored: []IgnoredEvent{{Event: launched(channelA, 2, 7), Status: StatusInFlight}},
+				Ignored: []IgnoredEvent{
+					{
+						Event:  launched(channelA, 2, 7),
+						Status: StatusInFlight,
+					},
+				},
 			},
 			&Rocket{
 				channel:     channelA,
@@ -228,7 +258,12 @@ func TestIgnoredTransitions(t *testing.T) {
 			launched(channelA, 3, 7),
 			Result{
 				Outcome: OutcomeIgnored,
-				Ignored: []IgnoredEvent{{Event: launched(channelA, 3, 7), Status: StatusExploded}},
+				Ignored: []IgnoredEvent{
+					{
+						Event:  launched(channelA, 3, 7),
+						Status: StatusExploded,
+					},
+				},
 			},
 			&Rocket{
 				channel:     channelA,
@@ -249,7 +284,12 @@ func TestIgnoredTransitions(t *testing.T) {
 			increased(channelA, 3, 100),
 			Result{
 				Outcome: OutcomeIgnored,
-				Ignored: []IgnoredEvent{{Event: increased(channelA, 3, 100), Status: StatusExploded}},
+				Ignored: []IgnoredEvent{
+					{
+						Event:  increased(channelA, 3, 100),
+						Status: StatusExploded,
+					},
+				},
 			},
 			&Rocket{
 				channel:     channelA,
@@ -270,7 +310,12 @@ func TestIgnoredTransitions(t *testing.T) {
 			decreased(channelA, 3, 100),
 			Result{
 				Outcome: OutcomeIgnored,
-				Ignored: []IgnoredEvent{{Event: decreased(channelA, 3, 100), Status: StatusExploded}},
+				Ignored: []IgnoredEvent{
+					{
+						Event:  decreased(channelA, 3, 100),
+						Status: StatusExploded,
+					},
+				},
 			},
 			&Rocket{
 				channel:     channelA,
@@ -291,7 +336,12 @@ func TestIgnoredTransitions(t *testing.T) {
 			missionChanged(channelA, 3, "GEMINI"),
 			Result{
 				Outcome: OutcomeIgnored,
-				Ignored: []IgnoredEvent{{Event: missionChanged(channelA, 3, "GEMINI"), Status: StatusExploded}},
+				Ignored: []IgnoredEvent{
+					{
+						Event:  missionChanged(channelA, 3, "GEMINI"),
+						Status: StatusExploded,
+					},
+				},
 			},
 			&Rocket{
 				channel:     channelA,
@@ -312,7 +362,12 @@ func TestIgnoredTransitions(t *testing.T) {
 			exploded(channelA, 3),
 			Result{
 				Outcome: OutcomeIgnored,
-				Ignored: []IgnoredEvent{{Event: exploded(channelA, 3), Status: StatusExploded}},
+				Ignored: []IgnoredEvent{
+					{
+						Event:  exploded(channelA, 3),
+						Status: StatusExploded,
+					},
+				},
 			},
 			&Rocket{
 				channel:     channelA,

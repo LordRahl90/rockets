@@ -271,5 +271,9 @@ func sampleMeta(t *testing.T, channel string, number uint64, at string) rocket.M
 	t.Helper()
 	ts, err := time.Parse(time.RFC3339Nano, at)
 	require.NoError(t, err)
-	return rocket.Metadata{Channel: rocket.Channel(channel), Number: rocket.MessageNumber(number), Time: ts}
+	return rocket.Metadata{
+		Channel: rocket.Channel(channel),
+		Number:  rocket.MessageNumber(number),
+		Time:    ts,
+	}
 }

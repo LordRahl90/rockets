@@ -41,38 +41,85 @@ func TestReceiveMessageAccepted(t *testing.T) {
 	}{
 		{
 			"launched",
-			&fakeReceiver{outcome: rocket.OutcomeApplied},
+			&fakeReceiver{
+				outcome: rocket.OutcomeApplied,
+			},
 			message("RocketLaunched", `{"type":"Thor-Agena","launchSpeed":500,"mission":"SKYLAB"}`),
-			messageResponse{Outcome: "applied"},
-			[]rocket.Event{rocket.Launched{Metadata: sent(), Type: "Thor-Agena", LaunchSpeed: 500, Mission: "SKYLAB"}},
+			messageResponse{
+				Outcome: "applied",
+			},
+			[]rocket.Event{
+				rocket.Launched{
+					Metadata:    sent(),
+					Type:        "Thor-Agena",
+					LaunchSpeed: 500,
+					Mission:     "SKYLAB",
+				},
+			},
 		},
 		{
 			"speed increased",
-			&fakeReceiver{outcome: rocket.OutcomeBuffered},
+			&fakeReceiver{
+				outcome: rocket.OutcomeBuffered,
+			},
 			message("RocketSpeedIncreased", `{"by":5000}`),
-			messageResponse{Outcome: "buffered"},
-			[]rocket.Event{rocket.SpeedIncreased{Metadata: sent(), By: 5000}},
+			messageResponse{
+				Outcome: "buffered",
+			},
+			[]rocket.Event{
+				rocket.SpeedIncreased{
+					Metadata: sent(),
+					By:       5000,
+				},
+			},
 		},
 		{
 			"speed decreased",
-			&fakeReceiver{outcome: rocket.OutcomeDuplicate},
+			&fakeReceiver{
+				outcome: rocket.OutcomeDuplicate,
+			},
 			message("RocketSpeedDecreased", `{"by":1500}`),
-			messageResponse{Outcome: "duplicate"},
-			[]rocket.Event{rocket.SpeedDecreased{Metadata: sent(), By: 1500}},
+			messageResponse{
+				Outcome: "duplicate",
+			},
+			[]rocket.Event{
+				rocket.SpeedDecreased{
+					Metadata: sent(),
+					By:       1500,
+				},
+			},
 		},
 		{
 			"mission changed",
-			&fakeReceiver{outcome: rocket.OutcomeIgnored},
+			&fakeReceiver{
+				outcome: rocket.OutcomeIgnored,
+			},
 			message("RocketMissionChanged", `{"newMission":"APOLLO_SOYUZ"}`),
-			messageResponse{Outcome: "ignored"},
-			[]rocket.Event{rocket.MissionChanged{Metadata: sent(), NewMission: "APOLLO_SOYUZ"}},
+			messageResponse{
+				Outcome: "ignored",
+			},
+			[]rocket.Event{
+				rocket.MissionChanged{
+					Metadata:   sent(),
+					NewMission: "APOLLO_SOYUZ",
+				},
+			},
 		},
 		{
 			"exploded",
-			&fakeReceiver{outcome: rocket.OutcomeApplied},
+			&fakeReceiver{
+				outcome: rocket.OutcomeApplied,
+			},
 			message("RocketExploded", `{"reason":"PRESSURE_VESSEL_FAILURE"}`),
-			messageResponse{Outcome: "applied"},
-			[]rocket.Event{rocket.Exploded{Metadata: sent(), Reason: "PRESSURE_VESSEL_FAILURE"}},
+			messageResponse{
+				Outcome: "applied",
+			},
+			[]rocket.Event{
+				rocket.Exploded{
+					Metadata: sent(),
+					Reason:   "PRESSURE_VESSEL_FAILURE",
+				},
+			},
 		},
 	}
 	for _, tt := range tests {
@@ -99,25 +146,33 @@ func TestReceiveMessageRejected(t *testing.T) {
 			"missing metadata",
 			&fakeReceiver{},
 			`{"message":{"by":1}}`,
-			errorResponse{Error: "invalid message: missing metadata"},
+			errorResponse{
+				Error: "invalid message: missing metadata",
+			},
 		},
 		{
 			"unknown message type",
 			&fakeReceiver{},
 			message("RocketLanded", `{"by":1}`),
-			errorResponse{Error: `unknown message type: "RocketLanded"`},
+			errorResponse{
+				Error: `unknown message type: "RocketLanded"`,
+			},
 		},
 		{
 			"malformed json",
 			&fakeReceiver{},
 			`{"metadata":`,
-			errorResponse{Error: "invalid message: unexpected end of JSON input"},
+			errorResponse{
+				Error: "invalid message: unexpected end of JSON input",
+			},
 		},
 		{
 			"invalid channel",
 			&fakeReceiver{},
 			strings.Replace(message("RocketSpeedIncreased", `{"by":1}`), channel, "not-a-uuid", 1),
-			errorResponse{Error: `invalid message: invalid channel: "not-a-uuid"`},
+			errorResponse{
+				Error: `invalid message: invalid channel: "not-a-uuid"`,
+			},
 		},
 	}
 	for _, tt := range tests {
@@ -142,19 +197,25 @@ func TestReceiveMessageTooLarge(t *testing.T) {
 
 	var got errorResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
-	assert.Equal(t, errorResponse{Error: "http: request body too large"}, got)
+	assert.Equal(t, errorResponse{
+		Error: "http: request body too large",
+	}, got)
 	assert.Empty(t, r.received)
 }
 
 func TestReceiveMessageStoreFailure(t *testing.T) {
-	r := &fakeReceiver{err: errors.New("database down")}
+	r := &fakeReceiver{
+		err: errors.New("database down"),
+	}
 
 	rec := serve(t, r, nil, http.MethodPost, "/messages", message("RocketSpeedIncreased", `{"by":1}`))
 	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
 
 	var got errorResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
-	assert.Equal(t, errorResponse{Error: "message could not be stored, retry later"}, got)
+	assert.Equal(t, errorResponse{
+		Error: "message could not be stored, retry later",
+	}, got)
 }
 
 func TestListRocketsOptions(t *testing.T) {
@@ -168,25 +229,37 @@ func TestListRocketsOptions(t *testing.T) {
 			"defaults",
 			&fakeQueries{},
 			"",
-			usecase.ListOptions{Sort: usecase.SortByChannel, Order: usecase.Ascending},
+			usecase.ListOptions{
+				Sort:  usecase.SortByChannel,
+				Order: usecase.Ascending,
+			},
 		},
 		{
 			"speed desc",
 			&fakeQueries{},
 			"?sort=speed&order=desc",
-			usecase.ListOptions{Sort: usecase.SortBySpeed, Order: usecase.Descending},
+			usecase.ListOptions{
+				Sort:  usecase.SortBySpeed,
+				Order: usecase.Descending,
+			},
 		},
 		{
 			"launchedAt asc",
 			&fakeQueries{},
 			"?sort=launchedAt&order=asc",
-			usecase.ListOptions{Sort: usecase.SortByLaunchedAt, Order: usecase.Ascending},
+			usecase.ListOptions{
+				Sort:  usecase.SortByLaunchedAt,
+				Order: usecase.Ascending,
+			},
 		},
 		{
 			"mission only",
 			&fakeQueries{},
 			"?sort=mission",
-			usecase.ListOptions{Sort: usecase.SortByMission, Order: usecase.Ascending},
+			usecase.ListOptions{
+				Sort:  usecase.SortByMission,
+				Order: usecase.Ascending,
+			},
 		},
 	}
 	for _, tt := range tests {
@@ -208,17 +281,23 @@ func TestListRocketsInvalidQuery(t *testing.T) {
 		{
 			"unknown sort field",
 			"?sort=altitude",
-			errorResponse{Error: `invalid sort field: "altitude"`},
+			errorResponse{
+				Error: `invalid sort field: "altitude"`,
+			},
 		},
 		{
 			"unknown sort order",
 			"?order=sideways",
-			errorResponse{Error: `invalid sort order: "sideways"`},
+			errorResponse{
+				Error: `invalid sort order: "sideways"`,
+			},
 		},
 		{
 			"upper case sort order",
 			"?sort=speed&order=DESC",
-			errorResponse{Error: `invalid sort order: "DESC"`},
+			errorResponse{
+				Error: `invalid sort order: "DESC"`,
+			},
 		},
 	}
 	for _, tt := range tests {
@@ -246,7 +325,12 @@ func TestListRockets(t *testing.T) {
 		},
 		{
 			"in flight and exploded",
-			&fakeQueries{snapshots: []rocket.Snapshot{inFlight(), exploded()}},
+			&fakeQueries{
+				snapshots: []rocket.Snapshot{
+					inFlight(),
+					exploded(),
+				},
+			},
 			[]rocketResponse{
 				{
 					Channel:           channel,
@@ -285,16 +369,22 @@ func TestListRockets(t *testing.T) {
 }
 
 func TestListRocketsStoreFailure(t *testing.T) {
-	rec := serve(t, nil, &fakeQueries{err: errors.New("database down")}, http.MethodGet, "/rockets", "")
+	rec := serve(t, nil, &fakeQueries{
+		err: errors.New("database down"),
+	}, http.MethodGet, "/rockets", "")
 	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
 
 	var got errorResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
-	assert.Equal(t, errorResponse{Error: "rockets could not be loaded, retry later"}, got)
+	assert.Equal(t, errorResponse{
+		Error: "rockets could not be loaded, retry later",
+	}, got)
 }
 
 func TestGetRocket(t *testing.T) {
-	q := &fakeQueries{snapshot: inFlight()}
+	q := &fakeQueries{
+		snapshot: inFlight(),
+	}
 	want := rocketResponse{
 		Channel:           channel,
 		Type:              "Thor-Agena",
@@ -325,24 +415,34 @@ func TestGetRocketErrors(t *testing.T) {
 	}{
 		{
 			"not found",
-			&fakeQueries{err: usecase.ErrNotFound},
+			&fakeQueries{
+				err: usecase.ErrNotFound,
+			},
 			"/rockets/" + channel,
 			http.StatusNotFound,
-			errorResponse{Error: "rocket not found"},
+			errorResponse{
+				Error: "rocket not found",
+			},
 		},
 		{
 			"invalid channel",
 			&fakeQueries{},
 			"/rockets/not-a-uuid",
 			http.StatusBadRequest,
-			errorResponse{Error: `invalid channel: "not-a-uuid"`},
+			errorResponse{
+				Error: `invalid channel: "not-a-uuid"`,
+			},
 		},
 		{
 			"store failure",
-			&fakeQueries{err: errors.New("database down")},
+			&fakeQueries{
+				err: errors.New("database down"),
+			},
 			"/rockets/" + channel,
 			http.StatusServiceUnavailable,
-			errorResponse{Error: "rocket could not be loaded, retry later"},
+			errorResponse{
+				Error: "rocket could not be loaded, retry later",
+			},
 		},
 	}
 	for _, tt := range tests {
@@ -359,25 +459,36 @@ func TestGetRocketErrors(t *testing.T) {
 
 func TestListRocketMessages(t *testing.T) {
 	processedAt := receivedAt
-	q := &fakeQueries{total: 2, messages: []usecase.MessageRecord{
-		{
-			Event: rocket.SpeedIncreased{
-				Metadata: rocket.Metadata{Channel: channel, Number: 2, Time: updatedAt},
-				By:       3000,
+	q := &fakeQueries{
+		total: 2,
+		messages: []usecase.MessageRecord{
+			{
+				Event: rocket.SpeedIncreased{
+					Metadata: rocket.Metadata{
+						Channel: channel,
+						Number:  2,
+						Time:    updatedAt,
+					},
+					By: 3000,
+				},
+				State:       usecase.MessageApplied,
+				ReceivedAt:  receivedAt,
+				ProcessedAt: receivedAt,
 			},
-			State:       usecase.MessageApplied,
-			ReceivedAt:  receivedAt,
-			ProcessedAt: receivedAt,
-		},
-		{
-			Event: rocket.MissionChanged{
-				Metadata:   rocket.Metadata{Channel: channel, Number: 4, Time: receivedAt},
-				NewMission: "SHUTTLE_MIR",
+			{
+				Event: rocket.MissionChanged{
+					Metadata: rocket.Metadata{
+						Channel: channel,
+						Number:  4,
+						Time:    receivedAt,
+					},
+					NewMission: "SHUTTLE_MIR",
+				},
+				State:      usecase.MessagePending,
+				ReceivedAt: receivedAt,
 			},
-			State:      usecase.MessagePending,
-			ReceivedAt: receivedAt,
 		},
-	}}
+	}
 	want := rocketMessagesResponse{
 		Metadata: pageMetadata{
 			Page:         1,
@@ -412,7 +523,10 @@ func TestListRocketMessages(t *testing.T) {
 	var got rocketMessagesResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
 	assert.Equal(t, want, got)
-	assert.Equal(t, usecase.Page{Number: 1, Size: 100}, q.gotPage)
+	assert.Equal(t, usecase.Page{
+		Number: 1,
+		Size:   100,
+	}, q.gotPage)
 }
 
 func TestListRocketMessagesPages(t *testing.T) {
@@ -425,52 +539,94 @@ func TestListRocketMessagesPages(t *testing.T) {
 	}{
 		{
 			"explicit page and limit",
-			&fakeQueries{total: 250},
+			&fakeQueries{
+				total: 250,
+			},
 			"?page=3&limit=50",
-			usecase.Page{Number: 3, Size: 50},
+			usecase.Page{
+				Number: 3,
+				Size:   50,
+			},
 			rocketMessagesResponse{
-				Metadata: pageMetadata{Page: 3, PageSize: 50, TotalRecords: 250, TotalPages: 5},
-				Data:     []rocketMessageResponse{},
+				Metadata: pageMetadata{
+					Page:         3,
+					PageSize:     50,
+					TotalRecords: 250,
+					TotalPages:   5,
+				},
+				Data: []rocketMessageResponse{},
 			},
 		},
 		{
 			"zero values use defaults",
-			&fakeQueries{total: 0},
+			&fakeQueries{
+				total: 0,
+			},
 			"?page=0&limit=0",
-			usecase.Page{Number: 1, Size: 100},
+			usecase.Page{
+				Number: 1,
+				Size:   100,
+			},
 			rocketMessagesResponse{
-				Metadata: pageMetadata{Page: 1, PageSize: 100},
-				Data:     []rocketMessageResponse{},
+				Metadata: pageMetadata{
+					Page:     1,
+					PageSize: 100,
+				},
+				Data: []rocketMessageResponse{},
 			},
 		},
 		{
 			"not numbers use defaults",
-			&fakeQueries{total: 0},
+			&fakeQueries{
+				total: 0,
+			},
 			"?page=abc&limit=all",
-			usecase.Page{Number: 1, Size: 100},
+			usecase.Page{
+				Number: 1,
+				Size:   100,
+			},
 			rocketMessagesResponse{
-				Metadata: pageMetadata{Page: 1, PageSize: 100},
-				Data:     []rocketMessageResponse{},
+				Metadata: pageMetadata{
+					Page:     1,
+					PageSize: 100,
+				},
+				Data: []rocketMessageResponse{},
 			},
 		},
 		{
 			"negative values use defaults",
-			&fakeQueries{total: 0},
+			&fakeQueries{
+				total: 0,
+			},
 			"?page=-3&limit=-1",
-			usecase.Page{Number: 1, Size: 100},
+			usecase.Page{
+				Number: 1,
+				Size:   100,
+			},
 			rocketMessagesResponse{
-				Metadata: pageMetadata{Page: 1, PageSize: 100},
-				Data:     []rocketMessageResponse{},
+				Metadata: pageMetadata{
+					Page:     1,
+					PageSize: 100,
+				},
+				Data: []rocketMessageResponse{},
 			},
 		},
 		{
 			"limit over max is capped",
-			&fakeQueries{total: 0},
+			&fakeQueries{
+				total: 0,
+			},
 			"?page=2&limit=500",
-			usecase.Page{Number: 2, Size: 100},
+			usecase.Page{
+				Number: 2,
+				Size:   100,
+			},
 			rocketMessagesResponse{
-				Metadata: pageMetadata{Page: 2, PageSize: 100},
-				Data:     []rocketMessageResponse{},
+				Metadata: pageMetadata{
+					Page:     2,
+					PageSize: 100,
+				},
+				Data: []rocketMessageResponse{},
 			},
 		},
 	}
@@ -500,21 +656,31 @@ func TestListRocketMessagesErrors(t *testing.T) {
 			&fakeQueries{},
 			"/rockets/not-a-uuid/messages",
 			http.StatusBadRequest,
-			errorResponse{Error: `invalid channel: "not-a-uuid"`},
+			errorResponse{
+				Error: `invalid channel: "not-a-uuid"`,
+			},
 		},
 		{
 			"unknown rocket",
-			&fakeQueries{err: usecase.ErrNotFound},
+			&fakeQueries{
+				err: usecase.ErrNotFound,
+			},
 			"/rockets/" + channel + "/messages",
 			http.StatusNotFound,
-			errorResponse{Error: "rocket not found"},
+			errorResponse{
+				Error: "rocket not found",
+			},
 		},
 		{
 			"store failure",
-			&fakeQueries{err: errors.New("database down")},
+			&fakeQueries{
+				err: errors.New("database down"),
+			},
 			"/rockets/" + channel + "/messages",
 			http.StatusServiceUnavailable,
-			errorResponse{Error: "rocket messages could not be loaded, retry later"},
+			errorResponse{
+				Error: "rocket messages could not be loaded, retry later",
+			},
 		},
 	}
 	for _, tt := range tests {
@@ -540,13 +706,19 @@ func TestHealthz(t *testing.T) {
 			"database reachable",
 			&fakeHealth{},
 			http.StatusOK,
-			healthResponse{Status: "ok"},
+			healthResponse{
+				Status: "ok",
+			},
 		},
 		{
 			"database unreachable",
-			&fakeHealth{err: errors.New("connection refused")},
+			&fakeHealth{
+				err: errors.New("connection refused"),
+			},
 			http.StatusServiceUnavailable,
-			healthResponse{Status: "unavailable"},
+			healthResponse{
+				Status: "unavailable",
+			},
 		},
 	}
 	for _, tt := range tests {
@@ -624,7 +796,11 @@ func message(kind, payload string) string {
 }
 
 func sent() rocket.Metadata {
-	return rocket.Metadata{Channel: channel, Number: 1, Time: sentAt}
+	return rocket.Metadata{
+		Channel: channel,
+		Number:  1,
+		Time:    sentAt,
+	}
 }
 
 func serve(t *testing.T, r *fakeReceiver, q *fakeQueries, method, target, body string) *httptest.ResponseRecorder {
@@ -656,7 +832,11 @@ type fakeQueries struct {
 func (f *fakeQueries) Messages(_ context.Context, ch rocket.Channel, page usecase.Page) (usecase.MessagePage, error) {
 	f.gotGet = ch
 	f.gotPage = page
-	return usecase.MessagePage{Records: f.messages, Page: page, TotalRecords: f.total}, f.err
+	return usecase.MessagePage{
+		Records:      f.messages,
+		Page:         page,
+		TotalRecords: f.total,
+	}, f.err
 }
 
 func (f *fakeQueries) Get(_ context.Context, ch rocket.Channel) (rocket.Snapshot, error) {

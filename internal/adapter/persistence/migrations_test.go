@@ -32,11 +32,20 @@ func TestMigrationsUpDownUp(t *testing.T) {
 	require.NoError(t, err)
 	got := make([]migrationState, 0, len(statuses))
 	for _, status := range statuses {
-		got = append(got, migrationState{Version: status.Source.Version, State: status.State})
+		got = append(got, migrationState{
+			Version: status.Source.Version,
+			State:   status.State,
+		})
 	}
 	want := []migrationState{
-		{Version: 1, State: goose.StateApplied},
-		{Version: 2, State: goose.StateApplied},
+		{
+			Version: 1,
+			State:   goose.StateApplied,
+		},
+		{
+			Version: 2,
+			State:   goose.StateApplied,
+		},
 	}
 	assert.Equal(t, want, got)
 }
@@ -70,8 +79,16 @@ func TestMigrationMovesPendingMessages(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	want := []messageRow{
-		{Number: 2, Kind: "RocketMissionChanged", State: "pending"},
-		{Number: 3, Kind: "RocketSpeedIncreased", State: "pending"},
+		{
+			Number: 2,
+			Kind:   "RocketMissionChanged",
+			State:  "pending",
+		},
+		{
+			Number: 3,
+			Kind:   "RocketSpeedIncreased",
+			State:  "pending",
+		},
 	}
 	assert.Equal(t, want, got)
 

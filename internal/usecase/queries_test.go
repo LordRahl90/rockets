@@ -85,26 +85,47 @@ func TestQueriesGetNotFound(t *testing.T) {
 func TestQueriesGetPassesThroughErrors(t *testing.T) {
 	readerErr := errors.New("database down")
 
-	_, err := NewQueries(&fakeReader{err: readerErr}).Get(t.Context(), channelA)
+	_, err := NewQueries(&fakeReader{
+		err: readerErr,
+	}).Get(t.Context(), channelA)
 	require.ErrorIs(t, err, readerErr)
 }
 
 func TestQueriesMessages(t *testing.T) {
 	reader := &fakeReader{
-		snapshots: map[rocket.Channel]rocket.Snapshot{channelA: snapshot(channelA, rocket.StatusInFlight)},
-		messages:  []MessageRecord{{State: MessageApplied}},
+		snapshots: map[rocket.Channel]rocket.Snapshot{
+			channelA: snapshot(channelA, rocket.StatusInFlight),
+		},
+		messages: []MessageRecord{
+			{
+				State: MessageApplied,
+			},
+		},
 	}
 	want := MessagePage{
-		Records:      []MessageRecord{{State: MessageApplied}},
-		Page:         Page{Number: 2, Size: 10},
+		Records: []MessageRecord{
+			{
+				State: MessageApplied,
+			},
+		},
+		Page: Page{
+			Number: 2,
+			Size:   10,
+		},
 		TotalRecords: 1,
 	}
 
-	got, err := NewQueries(reader).Messages(t.Context(), channelA, Page{Number: 2, Size: 10})
+	got, err := NewQueries(reader).Messages(t.Context(), channelA, Page{
+		Number: 2,
+		Size:   10,
+	})
 	require.NoError(t, err)
 
 	assert.Equal(t, want, got)
-	assert.Equal(t, Page{Number: 2, Size: 10}, reader.gotPage)
+	assert.Equal(t, Page{
+		Number: 2,
+		Size:   10,
+	}, reader.gotPage)
 }
 
 func TestQueriesMessagesNotFound(t *testing.T) {
@@ -126,7 +147,10 @@ func TestQueriesMessagesNotFound(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := NewQueries(tt.reader).Messages(t.Context(), tt.channel, Page{Number: 1, Size: 10})
+			got, err := NewQueries(tt.reader).Messages(t.Context(), tt.channel, Page{
+				Number: 1,
+				Size:   10,
+			})
 			require.ErrorIs(t, err, ErrNotFound)
 
 			assert.Equal(t, MessagePage{}, got)
@@ -147,22 +171,52 @@ func TestQueriesMessagesPageDefaults(t *testing.T) {
 			"zero values",
 			readerWith(snapshot(channelA, rocket.StatusInFlight)),
 			Page{},
-			Page{Number: 1, Size: 100},
-			MessagePage{Page: Page{Number: 1, Size: 100}},
+			Page{
+				Number: 1,
+				Size:   100,
+			},
+			MessagePage{
+				Page: Page{
+					Number: 1,
+					Size:   100,
+				},
+			},
 		},
 		{
 			"negative values",
 			readerWith(snapshot(channelA, rocket.StatusInFlight)),
-			Page{Number: -2, Size: -5},
-			Page{Number: 1, Size: 100},
-			MessagePage{Page: Page{Number: 1, Size: 100}},
+			Page{
+				Number: -2,
+				Size:   -5,
+			},
+			Page{
+				Number: 1,
+				Size:   100,
+			},
+			MessagePage{
+				Page: Page{
+					Number: 1,
+					Size:   100,
+				},
+			},
 		},
 		{
 			"size over max is capped",
 			readerWith(snapshot(channelA, rocket.StatusInFlight)),
-			Page{Number: 4, Size: MaxPageSize + 1},
-			Page{Number: 4, Size: 100},
-			MessagePage{Page: Page{Number: 4, Size: 100}},
+			Page{
+				Number: 4,
+				Size:   MaxPageSize + 1,
+			},
+			Page{
+				Number: 4,
+				Size:   100,
+			},
+			MessagePage{
+				Page: Page{
+					Number: 4,
+					Size:   100,
+				},
+			},
 		},
 	}
 	for _, tt := range tests {
@@ -187,55 +241,82 @@ func TestParsePage(t *testing.T) {
 			"defaults",
 			"",
 			"",
-			Page{Number: 1, Size: 100},
+			Page{
+				Number: 1,
+				Size:   100,
+			},
 		},
 		{
 			"explicit",
 			"3",
 			"25",
-			Page{Number: 3, Size: 25},
+			Page{
+				Number: 3,
+				Size:   25,
+			},
 		},
 		{
 			"max size",
 			"1",
 			"100",
-			Page{Number: 1, Size: 100},
+			Page{
+				Number: 1,
+				Size:   100,
+			},
 		},
 		{
 			"size over max is capped",
 			"2",
 			"101",
-			Page{Number: 2, Size: 100},
+			Page{
+				Number: 2,
+				Size:   100,
+			},
 		},
 		{
 			"zero page uses default",
 			"0",
 			"10",
-			Page{Number: 1, Size: 10},
+			Page{
+				Number: 1,
+				Size:   10,
+			},
 		},
 		{
 			"zero size uses default",
 			"2",
 			"0",
-			Page{Number: 2, Size: 100},
+			Page{
+				Number: 2,
+				Size:   100,
+			},
 		},
 		{
 			"negative values use defaults",
 			"-1",
 			"-20",
-			Page{Number: 1, Size: 100},
+			Page{
+				Number: 1,
+				Size:   100,
+			},
 		},
 		{
 			"not a number uses default",
 			"two",
 			"ten",
-			Page{Number: 1, Size: 100},
+			Page{
+				Number: 1,
+				Size:   100,
+			},
 		},
 		{
 			"fraction uses default",
 			"1.5",
 			"10.5",
-			Page{Number: 1, Size: 100},
+			Page{
+				Number: 1,
+				Size:   100,
+			},
 		},
 	}
 	for _, tt := range tests {
@@ -253,27 +334,57 @@ func TestMessagePageTotalPages(t *testing.T) {
 	}{
 		{
 			"no records",
-			MessagePage{Page: Page{Number: 1, Size: 100}, TotalRecords: 0},
+			MessagePage{
+				Page: Page{
+					Number: 1,
+					Size:   100,
+				},
+				TotalRecords: 0,
+			},
 			0,
 		},
 		{
 			"one record",
-			MessagePage{Page: Page{Number: 1, Size: 100}, TotalRecords: 1},
+			MessagePage{
+				Page: Page{
+					Number: 1,
+					Size:   100,
+				},
+				TotalRecords: 1,
+			},
 			1,
 		},
 		{
 			"exactly one full page",
-			MessagePage{Page: Page{Number: 1, Size: 100}, TotalRecords: 100},
+			MessagePage{
+				Page: Page{
+					Number: 1,
+					Size:   100,
+				},
+				TotalRecords: 100,
+			},
 			1,
 		},
 		{
 			"one record over a page",
-			MessagePage{Page: Page{Number: 1, Size: 100}, TotalRecords: 101},
+			MessagePage{
+				Page: Page{
+					Number: 1,
+					Size:   100,
+				},
+				TotalRecords: 101,
+			},
 			2,
 		},
 		{
 			"many pages",
-			MessagePage{Page: Page{Number: 1, Size: 100}, TotalRecords: 2091},
+			MessagePage{
+				Page: Page{
+					Number: 1,
+					Size:   100,
+				},
+				TotalRecords: 2091,
+			},
 			21,
 		},
 	}
@@ -293,22 +404,41 @@ func TestQueriesListDefaults(t *testing.T) {
 		{
 			"empty",
 			ListOptions{},
-			ListOptions{Sort: SortByChannel, Order: Ascending},
+			ListOptions{
+				Sort:  SortByChannel,
+				Order: Ascending,
+			},
 		},
 		{
 			"sort only",
-			ListOptions{Sort: SortBySpeed},
-			ListOptions{Sort: SortBySpeed, Order: Ascending},
+			ListOptions{
+				Sort: SortBySpeed,
+			},
+			ListOptions{
+				Sort:  SortBySpeed,
+				Order: Ascending,
+			},
 		},
 		{
 			"order only",
-			ListOptions{Order: Descending},
-			ListOptions{Sort: SortByChannel, Order: Descending},
+			ListOptions{
+				Order: Descending,
+			},
+			ListOptions{
+				Sort:  SortByChannel,
+				Order: Descending,
+			},
 		},
 		{
 			"both",
-			ListOptions{Sort: SortByLaunchedAt, Order: Descending},
-			ListOptions{Sort: SortByLaunchedAt, Order: Descending},
+			ListOptions{
+				Sort:  SortByLaunchedAt,
+				Order: Descending,
+			},
+			ListOptions{
+				Sort:  SortByLaunchedAt,
+				Order: Descending,
+			},
 		},
 	}
 	for _, tt := range tests {
@@ -361,7 +491,9 @@ func TestQueriesList(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := NewQueries(&fakeReader{list: tt.stored}).List(t.Context(), ListOptions{})
+			got, err := NewQueries(&fakeReader{
+				list: tt.stored,
+			}).List(t.Context(), ListOptions{})
 			require.NoError(t, err)
 
 			assert.Equal(t, tt.want, got)
@@ -372,7 +504,9 @@ func TestQueriesList(t *testing.T) {
 func TestQueriesListPassesThroughErrors(t *testing.T) {
 	readerErr := errors.New("database down")
 
-	got, err := NewQueries(&fakeReader{err: readerErr}).List(t.Context(), ListOptions{})
+	got, err := NewQueries(&fakeReader{
+		err: readerErr,
+	}).List(t.Context(), ListOptions{})
 	require.ErrorIs(t, err, readerErr)
 	assert.Nil(t, got)
 }
@@ -489,7 +623,11 @@ type fakeReader struct {
 
 func (r *fakeReader) Messages(_ context.Context, _ rocket.Channel, page Page) (MessagePage, error) {
 	r.gotPage = page
-	return MessagePage{Records: r.messages, Page: page, TotalRecords: int64(len(r.messages))}, nil
+	return MessagePage{
+		Records:      r.messages,
+		Page:         page,
+		TotalRecords: int64(len(r.messages)),
+	}, nil
 }
 
 func (r *fakeReader) Get(_ context.Context, channel rocket.Channel) (rocket.Snapshot, error) {
@@ -512,7 +650,9 @@ func (r *fakeReader) List(_ context.Context, opts ListOptions) ([]rocket.Snapsho
 }
 
 func readerWith(snapshots ...rocket.Snapshot) *fakeReader {
-	r := &fakeReader{snapshots: map[rocket.Channel]rocket.Snapshot{}}
+	r := &fakeReader{
+		snapshots: map[rocket.Channel]rocket.Snapshot{},
+	}
 	for _, s := range snapshots {
 		r.snapshots[s.Channel] = s
 	}
@@ -520,5 +660,11 @@ func readerWith(snapshots ...rocket.Snapshot) *fakeReader {
 }
 
 func snapshot(channel rocket.Channel, status rocket.Status) rocket.Snapshot {
-	return rocket.Snapshot{Channel: channel, Status: status, Type: "Thor-Agena", Mission: "SKYLAB", Speed: 500}
+	return rocket.Snapshot{
+		Channel: channel,
+		Status:  status,
+		Type:    "Thor-Agena",
+		Mission: "SKYLAB",
+		Speed:   500,
+	}
 }

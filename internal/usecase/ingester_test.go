@@ -35,12 +35,16 @@ func TestIngesterReceive(t *testing.T) {
 			rocket.Snapshot{
 				Channel: channelA,
 				Status:  rocket.StatusAwaitingLaunch,
-				Pending: []rocket.Event{speedIncreased(channelA, 2, 100)},
+				Pending: []rocket.Event{
+					speedIncreased(channelA, 2, 100),
+				},
 			},
 		},
 		{
 			"launch applies",
-			storeWith(t, []rocket.Event{speedIncreased(channelA, 2, 100)}),
+			storeWith(t, []rocket.Event{
+				speedIncreased(channelA, 2, 100),
+			}),
 			launched(channelA),
 			rocket.OutcomeApplied,
 			rocket.Snapshot{
@@ -57,7 +61,10 @@ func TestIngesterReceive(t *testing.T) {
 		},
 		{
 			"redelivery is duplicate",
-			storeWith(t, []rocket.Event{speedIncreased(channelA, 2, 100), launched(channelA)}),
+			storeWith(t, []rocket.Event{
+				speedIncreased(channelA, 2, 100),
+				launched(channelA),
+			}),
 			speedIncreased(channelA, 2, 100),
 			rocket.OutcomeDuplicate,
 			rocket.Snapshot{
@@ -74,7 +81,10 @@ func TestIngesterReceive(t *testing.T) {
 		},
 		{
 			"explosion applies",
-			storeWith(t, []rocket.Event{speedIncreased(channelA, 2, 100), launched(channelA)}),
+			storeWith(t, []rocket.Event{
+				speedIncreased(channelA, 2, 100),
+				launched(channelA),
+			}),
 			exploded(channelA, 3),
 			rocket.OutcomeApplied,
 			rocket.Snapshot{
@@ -92,7 +102,11 @@ func TestIngesterReceive(t *testing.T) {
 		},
 		{
 			"after explosion is ignored",
-			storeWith(t, []rocket.Event{speedIncreased(channelA, 2, 100), launched(channelA), exploded(channelA, 3)}),
+			storeWith(t, []rocket.Event{
+				speedIncreased(channelA, 2, 100),
+				launched(channelA),
+				exploded(channelA, 3),
+			}),
 			speedIncreased(channelA, 4, 100),
 			rocket.OutcomeIgnored,
 			rocket.Snapshot{
@@ -115,13 +129,18 @@ func TestIngesterReceive(t *testing.T) {
 			require.NoError(t, err)
 
 			assert.Equal(t, tt.want, got)
-			assert.Equal(t, map[rocket.Channel]rocket.Snapshot{channelA: tt.wantSnapshot}, tt.store.snapshots())
+			assert.Equal(t, map[rocket.Channel]rocket.Snapshot{
+				channelA: tt.wantSnapshot,
+			}, tt.store.snapshots())
 		})
 	}
 }
 
 func TestIngesterReceiveKeepsRocketsApart(t *testing.T) {
-	store := storeWith(t, []rocket.Event{launched(channelA), launched(channelB)})
+	store := storeWith(t, []rocket.Event{
+		launched(channelA),
+		launched(channelB),
+	})
 	want := map[rocket.Channel]rocket.Snapshot{
 		channelA: {
 			Channel:     channelA,
@@ -229,21 +248,38 @@ func storeWith(t *testing.T, events []rocket.Event) *fakeStore {
 }
 
 func speedIncreased(channel rocket.Channel, number rocket.MessageNumber, by rocket.Speed) rocket.Event {
-	return rocket.SpeedIncreased{Metadata: metadata(channel, number), By: by}
+	return rocket.SpeedIncreased{
+		Metadata: metadata(channel, number),
+		By:       by,
+	}
 }
 
 func launched(channel rocket.Channel) rocket.Event {
-	return rocket.Launched{Metadata: metadata(channel, 1), Type: "Thor-Agena", LaunchSpeed: 500, Mission: "SKYLAB"}
+	return rocket.Launched{
+		Metadata:    metadata(channel, 1),
+		Type:        "Thor-Agena",
+		LaunchSpeed: 500,
+		Mission:     "SKYLAB",
+	}
 }
 
 func metadata(channel rocket.Channel, number rocket.MessageNumber) rocket.Metadata {
-	return rocket.Metadata{Channel: channel, Number: number, Time: start.Add(time.Duration(number) * time.Second)}
+	return rocket.Metadata{
+		Channel: channel,
+		Number:  number,
+		Time:    start.Add(time.Duration(number) * time.Second),
+	}
 }
 
 func exploded(channel rocket.Channel, number rocket.MessageNumber) rocket.Event {
-	return rocket.Exploded{Metadata: metadata(channel, number), Reason: "PRESSURE_VESSEL_FAILURE"}
+	return rocket.Exploded{
+		Metadata: metadata(channel, number),
+		Reason:   "PRESSURE_VESSEL_FAILURE",
+	}
 }
 
 func newFakeStore() *fakeStore {
-	return &fakeStore{rockets: map[rocket.Channel]*rocket.Rocket{}}
+	return &fakeStore{
+		rockets: map[rocket.Channel]*rocket.Rocket{},
+	}
 }
