@@ -1,20 +1,4 @@
 services:
-  postgres:
-    image: postgres:17
-    environment:
-      POSTGRES_USER: rockets
-      POSTGRES_PASSWORD: rockets
-      POSTGRES_DB: rockets
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U rockets -d rockets"]
-      interval: 2s
-      timeout: 5s
-      retries: 30
-
   api:
     build: .
     environment:
@@ -29,6 +13,26 @@ services:
       postgres:
         condition: service_healthy
     restart: unless-stopped
+    networks:
+      - rockets
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: rockets
+      POSTGRES_PASSWORD: rockets
+      POSTGRES_DB: rockets
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U rockets -d rockets" ]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    networks:
+      - rockets
 
   rockets:
     image: alpine
@@ -42,10 +46,14 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    entrypoint: ["/rockets"]
-    command: ["launch", "http://api:8088/messages"]
-    depends_on:
-      - api
+    entrypoint: [ "/rockets" ]
+    command: [ "launch", "http://api:8088/messages" ]
+#    depends_on:
+#      - api
 
 volumes:
   pgdata:
+
+networks:
+  rockets:
+    driver: bridge
