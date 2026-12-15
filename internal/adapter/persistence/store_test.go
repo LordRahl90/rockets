@@ -335,10 +335,7 @@ func TestMessagesRecordEveryMessageOnceWithItsState(t *testing.T) {
 	record(t, s, events[1])
 	record(t, s, events[1])
 
-	pending, err := s.Messages(t.Context(), channel)
-	if err != nil {
-		t.Fatalf("messages: %v", err)
-	}
+	pending := messages(t, s, channel)
 	if got := states(pending); !slices.Equal(got, []string{"2 pending", "3 pending"}) {
 		t.Fatalf("before launch = %v, want 2 and 3 pending", got)
 	}
@@ -352,10 +349,7 @@ func TestMessagesRecordEveryMessageOnceWithItsState(t *testing.T) {
 		record(t, s, e)
 	}
 
-	all, err := s.Messages(t.Context(), channel)
-	if err != nil {
-		t.Fatalf("messages: %v", err)
-	}
+	all := messages(t, s, channel)
 	want := []string{"1 applied", "2 applied", "3 applied", "4 applied", "5 applied", "6 applied", "7 ignored"}
 	if got := states(all); !slices.Equal(got, want) {
 		t.Fatalf("after launch = %v, want %v", got, want)
@@ -382,12 +376,8 @@ func TestReplayingMessagesRebuildsRocket(t *testing.T) {
 		record(t, s, e)
 	}
 
-	messages, err := s.Messages(t.Context(), channel)
-	if err != nil {
-		t.Fatalf("messages: %v", err)
-	}
 	replayed := rocket.New(channel)
-	for _, m := range messages {
+	for _, m := range messages(t, s, channel) {
 		if _, err := replayed.Record(m.Event); err != nil {
 			t.Fatalf("replay message %d: %v", m.Event.Meta().Number, err)
 		}
@@ -406,4 +396,48 @@ func states(records []app.MessageRecord) []string {
 		out = append(out, fmt.Sprintf("%d %s", r.Event.Meta().Number, r.State))
 	}
 	return out
+}
+
+func messages(t *testing.T, s *Store, channel rocket.Channel) []app.MessageRecord {
+	t.Helper()
+	page, err := s.Messages(t.Context(), channel, app.Page{Number: 1, Size: app.MaxPageSize})
+	if err != nil {
+		t.Fatalf("messages: %v", err)
+	}
+	if page.TotalRecords > app.MaxPageSize {
+		t.Fatalf("rocket has %d messages, more than one page", page.TotalRecords)
+	}
+	return page.Records
+}
+
+func TestMessagesPagination(t *testing.T) {
+	s := newTestStore(t)
+	channel := rocket.Channel("c2a2c3d4-0000-4000-8000-000000000012")
+	record(t, s, launched(channel, 1, "Falcon-9", 500, "ARTEMIS"))
+	for n := rocket.MessageNumber(2); n <= 23; n++ {
+		record(t, s, rocket.SpeedIncreased{Metadata: meta(channel, n), By: 1})
+	}
+
+	tests := []struct {
+		page        app.Page
+		wantNumbers []rocket.MessageNumber
+	}{
+		{app.Page{Number: 1, Size: 10}, []rocket.MessageNumber{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}},
+		{app.Page{Number: 3, Size: 10}, []rocket.MessageNumber{21, 22, 23}},
+		{app.Page{Number: 4, Size: 10}, []rocket.MessageNumber{}},
+		{app.Page{Number: 2, Size: 7}, []rocket.MessageNumber{8, 9, 10, 11, 12, 13, 14}},
+	}
+	for _, tt := range tests {
+		got, err := s.Messages(t.Context(), channel, tt.page)
+		if err != nil {
+			t.Fatalf("messages %+v: %v", tt.page, err)
+		}
+		numbers := []rocket.MessageNumber{}
+		for _, r := range got.Records {
+			numbers = append(numbers, r.Event.Meta().Number)
+		}
+		if !slices.Equal(numbers, tt.wantNumbers) || got.TotalRecords != 23 || got.Page != tt.page {
+			t.Errorf("page %+v = numbers %v, total %d, page %+v; want %v, 23", tt.page, numbers, got.TotalRecords, got.Page, tt.wantNumbers)
+		}
+	}
 }

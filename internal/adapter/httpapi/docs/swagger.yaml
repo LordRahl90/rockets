@@ -1,12 +1,12 @@
 basePath: /
 definitions:
-  httpapi.errorResponse:
+  rockets.ErrorResponse:
     properties:
       error:
         example: 'invalid message: missing metadata'
         type: string
     type: object
-  httpapi.messageMetadata:
+  rockets.MessageMetadata:
     properties:
       channel:
         example: 467cbde6-01a1-5883-b6df-9bb52c2a468d
@@ -30,14 +30,14 @@ definitions:
         example: RocketLaunched
         type: string
     type: object
-  httpapi.messageRequest:
+  rockets.MessageRequest:
     properties:
       message:
         type: object
       metadata:
-        $ref: '#/definitions/httpapi.messageMetadata'
+        $ref: '#/definitions/rockets.MessageMetadata'
     type: object
-  httpapi.messageResponse:
+  rockets.MessageResponse:
     properties:
       outcome:
         enum:
@@ -48,7 +48,27 @@ definitions:
         example: applied
         type: string
     type: object
-  httpapi.rocketMessageResponse:
+  rockets.PageMetadata:
+    properties:
+      page:
+        example: 1
+        minimum: 1
+        type: integer
+      pageSize:
+        example: 100
+        maximum: 100
+        minimum: 1
+        type: integer
+      totalPages:
+        example: 21
+        minimum: 0
+        type: integer
+      totalRecords:
+        example: 2091
+        minimum: 0
+        type: integer
+    type: object
+  rockets.RocketMessageResponse:
     properties:
       message:
         type: object
@@ -84,7 +104,16 @@ definitions:
         example: applied
         type: string
     type: object
-  httpapi.rocketResponse:
+  rockets.RocketMessagesResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/rockets.RocketMessageResponse'
+        type: array
+      metadata:
+        $ref: '#/definitions/rockets.PageMetadata'
+    type: object
+  rockets.RocketResponse:
     properties:
       channel:
         example: 467cbde6-01a1-5883-b6df-9bb52c2a468d
@@ -138,26 +167,26 @@ paths:
         name: message
         required: true
         schema:
-          $ref: '#/definitions/httpapi.messageRequest'
+          $ref: '#/definitions/rockets.MessageRequest'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/httpapi.messageResponse'
+            $ref: '#/definitions/rockets.MessageResponse'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/httpapi.errorResponse'
+            $ref: '#/definitions/rockets.ErrorResponse'
         "413":
           description: Request Entity Too Large
           schema:
-            $ref: '#/definitions/httpapi.errorResponse'
+            $ref: '#/definitions/rockets.ErrorResponse'
         "503":
           description: Service Unavailable
           schema:
-            $ref: '#/definitions/httpapi.errorResponse'
+            $ref: '#/definitions/rockets.ErrorResponse'
       summary: Receive a rocket message
       tags:
       - messages
@@ -191,16 +220,16 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/httpapi.rocketResponse'
+              $ref: '#/definitions/rockets.RocketResponse'
             type: array
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/httpapi.errorResponse'
+            $ref: '#/definitions/rockets.ErrorResponse'
         "503":
           description: Service Unavailable
           schema:
-            $ref: '#/definitions/httpapi.errorResponse'
+            $ref: '#/definitions/rockets.ErrorResponse'
       summary: List launched rockets
       tags:
       - rockets
@@ -219,19 +248,19 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/httpapi.rocketResponse'
+            $ref: '#/definitions/rockets.RocketResponse'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/httpapi.errorResponse'
+            $ref: '#/definitions/rockets.ErrorResponse'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/httpapi.errorResponse'
+            $ref: '#/definitions/rockets.ErrorResponse'
         "503":
           description: Service Unavailable
           schema:
-            $ref: '#/definitions/httpapi.errorResponse'
+            $ref: '#/definitions/rockets.ErrorResponse'
       summary: Get a launched rocket
       tags:
       - rockets
@@ -244,27 +273,39 @@ paths:
         name: channel
         required: true
         type: string
+      - default: 1
+        description: Page number; invalid values use 1
+        in: query
+        minimum: 1
+        name: page
+        type: integer
+      - default: 100
+        description: Messages per page; invalid values use 100, larger values are
+          capped at 100
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            items:
-              $ref: '#/definitions/httpapi.rocketMessageResponse'
-            type: array
+            $ref: '#/definitions/rockets.RocketMessagesResponse'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/httpapi.errorResponse'
+            $ref: '#/definitions/rockets.ErrorResponse'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/httpapi.errorResponse'
+            $ref: '#/definitions/rockets.ErrorResponse'
         "503":
           description: Service Unavailable
           schema:
-            $ref: '#/definitions/httpapi.errorResponse'
+            $ref: '#/definitions/rockets.ErrorResponse'
       summary: List the messages of a launched rocket
       tags:
       - rockets
