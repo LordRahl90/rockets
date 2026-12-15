@@ -4,8 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
-
-	"github.com/google/uuid"
+	"uuid"
 )
 
 type Channel string
