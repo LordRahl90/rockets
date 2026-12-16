@@ -179,7 +179,14 @@ Migrations also run automatically on API startup (`MIGRATE_ON_START`). In the co
 - **Persistence**: migrations up/down/up, 50 concurrent updates to one rocket, lock timeouts, rollback on error,
   shuffled delivery across transactions, replaying `rocket_messages` rebuilds `rockets`, sorting, pagination.
 
-CI (GitHub Actions) runs `lint`, `test`, `test-shuffle` and `test-race` as separate jobs.
+- **End to end** (`e2e/`, `make test-e2e`): the real router, use cases and Postgres store wired as in `cmd/api`,
+  against a testcontainers Postgres, driven only through HTTP with the wire format. Covers a rocket's lifecycle step
+  by step, out-of-order and shuffled delivery, disallowed transitions (an explosion or speed change before launch, a
+  second launch, anything after an explosion), redelivery, the speed floor, case-insensitive channels, rejected
+  messages, unknown channels and the health check against the real database. These tests carry the `e2e` build
+  tag, so `make test` skips them.
+
+CI (GitHub Actions) runs `lint`, `test`, `test-shuffle`, `test-race` and `test-e2e` as separate jobs.
 
 ## Design
 
