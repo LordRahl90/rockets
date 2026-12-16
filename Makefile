@@ -86,4 +86,5 @@ fmt:
 	golangci-lint fmt ./...
 
 clean:
+	go clean --testcache
 	rm -rf bin
