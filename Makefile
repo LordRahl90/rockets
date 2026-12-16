@@ -53,7 +53,7 @@ test-shuffle:
 	go test -shuffle=on -count=2 ./...
 
 test-e2e:
-	go test -tags e2e ./e2e/...
+	go test -tags e2e ./e2e/... -v
 
 generate:
 	go tool sqlc generate
